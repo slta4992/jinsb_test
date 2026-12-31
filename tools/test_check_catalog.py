@@ -34,6 +34,9 @@ PACKAGE = {
     'description': 'a catalog entry the tests can break',
     'section': 'Apps',
     'prefs': [{'key': 'enabled', 'title': 'Enabled', 'kind': 'switch', 'default': False}],
+    'filter_targets': ['com.example.beta'],
+    'marker': 'BetaCore',
+    'code_shipped': False,
 }
 
 SCRIPT = '''// Beta - the shape every catalog entry has: a guard, and nothing installed while it is off.
@@ -172,6 +175,40 @@ class CatalogRuleTest(unittest.TestCase):
         package = {**PACKAGE, 'prefs': [{'key': 'enabled', 'title': 'Enabled', 'kind': 'text', 'default': ''}]}
         self.build(package=package)
         self.assertRejected('needs a switch "enabled" that defaults to false')
+
+    # --- the apps a package covers, and the code it says it has ----------------------------------
+
+    def test_per_app_offer_needs_targets(self):
+        package = {k: v for k, v in PACKAGE.items() if k != 'filter_targets'}
+        self.build(package=package)
+        self.assertRejected('offered per app but package.json has no "filter_targets"')
+
+    def test_targets_are_bundle_ids(self):
+        built = {'name': 'fixture', 'packages': [{'name': 'Beta'}]}      # make_source refuses these first
+        for bad in ('com/example', 3, '', []):
+            with self.subTest(bad=bad):
+                self.build(package={**PACKAGE, 'filter_targets': bad}, built=built)
+                self.assertRejected('"filter_targets"')
+
+    def test_star_covers_every_app(self):
+        self.build(package={**PACKAGE, 'filter_targets': ['*']})
+        code, output = self.check()
+        self.assertEqual(code, 0, output)
+
+    def test_catalog_and_package_agree_on_targets(self):
+        catalog = {**CATALOG, 'tweaks': [{**CATALOG['tweaks'][0], 'filter_targets': ['com.example.other']}]}
+        self.build(catalog=catalog)
+        self.assertRejected('disagree on "filter_targets"')
+
+    def test_marker_is_a_class_name(self):
+        self.build(package={**PACKAGE, 'marker': 'Beta Core'},
+                   built={'name': 'fixture', 'packages': [{'name': 'Beta'}]})
+        self.assertRejected('"marker" is a class name')
+
+    def test_missing_code_says_what_is_missing(self):
+        self.build(package={**PACKAGE, 'code_shipped': False, 'marker': ''},
+                   built={'name': 'fixture', 'packages': [{'name': 'Beta'}]})
+        self.assertRejected('"code_shipped" is false but no "marker"')
 
     # --- the guard inside the script ---------------------------------------------------------------
 

@@ -35,7 +35,11 @@ static UIImage *app_icon(NSString *bundle, void (^later)(UIImage *)) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s ? 1 : MAX(_tweaks.count, 1); }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return s ? nil : T(@"Tweaks"); }
-- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return s ? T(@"The tweaks stay until the app is closed. Keep jinsb open in the background.") : nil; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (!s) { NSInteger off = 0; for (NSDictionary *p in _tweaks) { NSString *why = nil; if (!app_tweak_available(p[@"id"], &why)) off++; }
+        return off ? [NSString stringWithFormat:T(@"%ld of these have no code in this build: Unavailable, nothing hooked. The switches are kept for when that code is there."), (long)off] : nil; }
+    return T(@"The tweaks stay until the app is closed. Keep jinsb open in the background.");
+}
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     if (ip.section) {
@@ -43,7 +47,10 @@ static UIImage *app_icon(NSString *bundle, void (^later)(UIImage *)) {
         cell.textLabel.text = _busy ? T(@"Injecting…") : on ? T(@"Open") : T(@"Inject"); cell.textLabel.textColor = _busy ? UIColor.secondaryLabelColor : self.view.tintColor; return cell; }
     if (!_tweaks.count) { cell.textLabel.text = T(@"No tweak for this app is installed"); cell.textLabel.textColor = UIColor.secondaryLabelColor; cell.selectionStyle = UITableViewCellSelectionStyleNone; return cell; }
     NSDictionary *p = _tweaks[ip.row]; NSString *identifier = p[@"id"]; BOOL settings = prefs_schema(identifier).count > 0;
-    cell.textLabel.text = p[@"name"] ?: identifier; cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@", p[@"version"] ?: @"", settings ? [@" · " stringByAppendingString:T(@"Settings")] : @""]; cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    NSString *why = nil; BOOL ready = app_tweak_available(identifier, &why);
+    NSString *state = ready ? (settings ? T(@"Settings") : @"") : T(@"Unavailable");
+    cell.textLabel.text = p[@"name"] ?: identifier; cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@", p[@"version"] ?: @"", state.length ? [@" · " stringByAppendingString:state] : @""];
+    cell.detailTextLabel.textColor = ready ? UIColor.secondaryLabelColor : UIColor.systemOrangeColor;
     cell.selectionStyle = settings ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     UISwitch *sw = [UISwitch new]; sw.on = rl_tweak_on(identifier);
     [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { BOOL on = ((UISwitch *)a.sender).on; rl_tweak_set(identifier, on);
@@ -74,9 +81,20 @@ static UIImage *app_icon(NSString *bundle, void (^later)(UIImage *)) {
 - (void)reload {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray<TargetApp *> *all = app_list(); NSMutableArray *with = [NSMutableArray array], *others = [NSMutableArray array]; NSMutableSet *seen = [NSMutableSet set];
-        for (TargetApp *a in all) { [seen addObject:a.bundle]; [app_tweaks(a.bundle).count ? with : others addObject:a]; }
-        for (NSDictionary *p in sources_installed()) { NSString *b = p[@"app"]; if (![b isKindOfClass:NSString.class] || [seen containsObject:b]) continue; [seen addObject:b];       // before Inject the list of apps is empty
-            TargetApp *a = [TargetApp new]; a.bundle = b; a.name = b; [with addObject:a]; }
+        // The apps a package names itself ("*" covers every app and names none), resolved to the ids the phone reports.
+        NSMutableSet *named = [NSMutableSet set];
+        for (NSDictionary *p in sources_installed()) for (NSString *t in app_tweak_targets(p)) {
+            if ([t isEqualToString:@"*"]) continue; NSString *real = app_installed_bundle(t); if (real.length) [named addObject:real.lowercaseString]; }
+        for (TargetApp *a in all) { [seen addObject:a.bundle.lowercaseString];
+            if ([named containsObject:a.bundle.lowercaseString] || app_is_running_tweaks(a.bundle)) [with addObject:a]; else [others addObject:a]; }
+        // A package can name an app that is not on this phone. The row used to be made for that id anyway, and
+        // tapping it answered "This app is not installed." A name no app has now adds no row at all; it is logged instead.
+        for (NSDictionary *p in sources_installed()) for (NSString *declared in app_tweak_targets(p)) {
+            if ([declared isEqualToString:@"*"]) continue;
+            TargetApp *a = app_describe(declared);
+            if (!a) { rl_log(@"[APPS] %@ names %@, no app on this phone has it - not listed", p[@"id"], declared); continue; }
+            if ([seen containsObject:a.bundle.lowercaseString]) continue;
+            [seen addObject:a.bundle.lowercaseString]; [with addObject:a]; }
         dispatch_async(dispatch_get_main_queue(), ^{ self->_with = with; self->_others = others; [self.tableView reloadData]; }); });
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
@@ -86,8 +104,11 @@ static UIImage *app_icon(NSString *bundle, void (^later)(UIImage *)) {
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     TargetApp *a = (ip.section ? _others : _with)[ip.row]; UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = a.name; __weak UITableViewCell *shown = cell; cell.imageView.image = app_icon(a.bundle, ^(UIImage *i) { shown.imageView.image = i; }); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
-    if (!ip.section) { NSMutableArray *names = [NSMutableArray array]; for (NSDictionary *p in app_tweaks(a.bundle)) [names addObject:p[@"name"] ?: p[@"id"]];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@", [names componentsJoinedByString:@", "], app_is_running_tweaks(a.bundle) ? [@" · " stringByAppendingString:T(@"running")] : @""]; }
+    if (!ip.section) { NSMutableArray *names = [NSMutableArray array]; BOOL any_ready = NO;
+        for (NSDictionary *p in app_tweaks(a.bundle)) { [names addObject:p[@"name"] ?: p[@"id"]];
+            if (app_tweak_available(p[@"id"], NULL)) any_ready = YES; }
+        NSString *state = app_is_running_tweaks(a.bundle) ? T(@"running") : (any_ready ? nil : T(@"Unavailable"));
+        cell.detailTextLabel.text = state.length ? [[names componentsJoinedByString:@", "] stringByAppendingFormat:@" · %@", state] : [names componentsJoinedByString:@", "]; }
     return cell;
 }
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {

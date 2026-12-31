@@ -28,5 +28,13 @@
       "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
       "kind": "note"
     }
-  ]
+  ],
+  "filter_targets": [
+    "com.burbn.instagram",
+    "com.atebits.Tweetie2",
+    "com.google.ios.youtube",
+    "com.zhiliaoapp.musically"
+  ],
+  "marker": "DLEasyCore",
+  "code_shipped": false
 }

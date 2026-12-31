@@ -9,9 +9,13 @@
 @end
 
 NSArray<TargetApp *> *app_list(void);                       // the installed apps a user can see, by name (asks SpringBoard; empty before Inject)
+TargetApp *app_describe(NSString *bundle);                  // the app the phone has under that bundle id (alias resolved); nil = none
+NSString *app_installed_bundle(NSString *declared);         // the id the phone reports for that bundle id; nil = no app has it
 BOOL app_is_running_tweaks(NSString *bundle);               // an engine of this run stands in that app
 void app_inject(NSString *bundle, void (^done)(NSString *error));       // done on the main queue; nil = the tweaks run
-NSArray<NSDictionary *> *app_tweaks(NSString *bundle);      // the installed packages with that "app"
+NSArray<NSDictionary *> *app_tweaks(NSString *bundle);      // the installed packages that cover that app
+NSArray<NSString *> *app_tweak_targets(NSDictionary *package);   // the apps a package covers ("*" = every app)
+BOOL app_tweak_available(NSString *identifier, NSString **why);  // NO + why: the tweak's own code is not there
 
 // switches of a source tweak, whichever process it runs in
 void tweak_script_set_active(NSString *identifier, BOOL on);

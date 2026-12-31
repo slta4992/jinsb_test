@@ -4,7 +4,7 @@
   "version": "1.0",
   "author": "jinsb catalog",
   "section": "Apps",
-  "description": "Extra options for WhatsApp, kept to what the app itself already does. Runs inside WhatsApp only.",
+  "description": "Watusi for WhatsApp: WhatsApp, WhatsApp Business and the two duplicated builds. The tweak's own code is not part of this build, so the entry reports Unavailable and hooks nothing.",
   "prefs": [
     {
       "key": "enabled",
@@ -25,9 +25,19 @@
     },
     {
       "key": "status",
-      "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+      "title": "Unavailable: Watusi's own code is not in this build, so nothing is hooked. The switch is kept for when that code is there.",
       "kind": "note"
     }
   ],
-  "app": "net.whatsapp.WhatsApp"
+  "app": "net.whatsapp.WhatsApp",
+  "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+  ],
+  "marker": "WatusiCore",
+  "code_shipped": false,
+  "ref_id": "com.fouadraheb.watusi3",
+  "ref_version": "1.3.34"
 }

@@ -51,6 +51,7 @@ def main():
     note.append(f'keep_existing: {len(catalog.get("keep_existing", []))} compiled tweaks present')
 
     ids = set()
+    no_code = 0
     for t in catalog.get('tweaks', []):
         tid, title = t.get('id'), t.get('title')
         if not tid or not title:
@@ -78,6 +79,29 @@ def main():
         off = [r for r in pkg.get('prefs', []) if r.get('key') == 'enabled']
         if not off or off[0].get('kind') != 'switch' or off[0].get('default') is not False:
             fail(f'{title}: needs a switch "enabled" that defaults to false')
+        # the apps a package says it covers: bundle ids, or "*" for every app. The per-app sheet reads this,
+        # so an entry that is offered per app and names nothing would never come up under any app.
+        targets = pkg.get('filter_targets')
+        if t.get('supports_per_app_sheet') and not targets:
+            fail(f'{title}: offered per app but package.json has no "filter_targets"')
+        if targets is not None:
+            if not isinstance(targets, list) or not targets:
+                fail(f'{title}: "filter_targets" is a list of bundle ids, or ["*"] for every app')
+            else:
+                for value in targets:
+                    if not isinstance(value, str) or not re.fullmatch(r'\*|[A-Za-z0-9][A-Za-z0-9.-]*', value):
+                        fail(f'{title}: "filter_targets" holds bundle ids ("*" = every app), not {value!r}')
+                if t.get('filter_targets', targets) != targets:
+                    fail(f'{title}: tweak_catalog.json and package.json disagree on "filter_targets"')
+        # "marker": the class the tweak's own code defines. Empty = nothing to look for yet, and then the entry
+        # has to say that its code is not shipped, so the app can report Unavailable instead of pretending.
+        marker = pkg.get('marker')
+        if 'marker' in pkg and not (isinstance(marker, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', marker)):
+            fail(f'{title}: "marker" is a class name, or "" when the tweak has no code of its own')
+        if pkg.get('code_shipped') is False and not marker:
+            fail(f'{title}: "code_shipped" is false but no "marker" says what code is missing')
+        if pkg.get('code_shipped') is False:
+            no_code += 1
         if not os.path.isfile(js_path):
             fail(f'{title}: no source/tweaks/{title}/tweak.js')
             continue
@@ -95,6 +119,7 @@ def main():
             fail(f'{title}: not in jinsb/default_source.json (run tools/make_source.py source '
                  f'--inline jinsb/default_source.json)')
     note.append(f'tweaks: {len(ids)} guarded catalog entries, all off by default')
+    note.append(f'entries whose own code is not in this build: {no_code} (they report Unavailable, nothing hooked)')
 
     link_free('tweak_catalog.json', open(CATALOG, encoding='utf-8').read())
     ours = set(ids)

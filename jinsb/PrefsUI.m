@@ -1087,8 +1087,10 @@ static NSString *number_text(double v, double step, BOOL percent) {
     NSDictionary *package = ip.section ? _installed[ip.row] : nil; NSString *name = package ? package[@"id"] : _names[ip.row]; BOOL settings = prefs_schema(name).count > 0;
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.textLabel.text = package ? (package[@"name"] ?: name) : name;
-    cell.detailTextLabel.text = package[@"version"];
-    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    // A package whose own code is not in this build says so here instead of looking like a tweak that works.
+    NSString *why = nil; BOOL ready = package ? app_tweak_available(name, &why) : YES;
+    cell.detailTextLabel.text = !ready ? T(@"Unavailable") : (package[@"version"] ?: nil);
+    cell.detailTextLabel.textColor = ready ? UIColor.secondaryLabelColor : UIColor.systemOrangeColor;
     cell.selectionStyle = settings ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     if (package) { cell.imageView.image = [UIImage systemImageNamed:@"puzzlepiece.extension"]; __weak UITableViewCell *weak = cell; NSString *shown = cell.textLabel.text;
         sources_icon(package, ^(UIImage *image) { UITableViewCell *c = weak; if (!image || ![c.textLabel.text isEqualToString:shown]) return;

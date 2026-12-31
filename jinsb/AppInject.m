@@ -47,12 +47,41 @@ static void locations(TargetApp *a) {       // the two paths, asked for only whe
     NSString *(^path)(id) = ^NSString *(id url) { NSString *p = url ? ((NSString *(*)(id, SEL))objc_msgSend)(url, @selector(path)) : nil; return p.length && ![p hasPrefix:@"/private"] ? [@"/private" stringByAppendingString:p] : p; };
     a.path = path([proxy bundleURL]); a.container = path([proxy dataContainerURL]);
 }
+// ---------------- which app a bundle id means ----------------
+// A package names an app by bundle id, in "app" or in "filter_targets". The phone reports the id the app has now:
+// the same app can move between com./net./org. from one release to the next and keeps the rest of its id
+// (whatsapp.WhatsApp after the vendor part). So what a package names is looked up among the apps that are really
+// there: an id a package names lands on the app the phone reports, and an id no app has never becomes a row.
+static NSMutableDictionary<NSString *, NSString *> *gById, *gByTail; static NSTimeInterval gIndexedAt;
+static NSString *tail_of(NSString *bundle) {            // "net.whatsapp.WhatsApp" -> "whatsapp.whatsapp"
+    NSArray *c = [bundle componentsSeparatedByString:@"."]; if (c.count < 3) return nil;
+    return [[NSString stringWithFormat:@"%@.%@", c[c.count - 2], c[c.count - 1]] lowercaseString];
+}
+static void index_note(NSString *bundle) {
+    if (!bundle.length) return; if (!gById) gById = [NSMutableDictionary dictionary]; if (!gByTail) gByTail = [NSMutableDictionary dictionary];
+    gById[bundle.lowercaseString] = bundle; NSString *t = tail_of(bundle); if (t.length && !gByTail[t]) gByTail[t] = bundle;
+}
+NSString *app_installed_bundle(NSString *declared) {
+    if (![declared isKindOfClass:NSString.class] || !declared.length) return nil;
+    if (!gById || NSDate.date.timeIntervalSince1970 - gIndexedAt > 2.0) app_list();     // fills the index
+    NSString *exact = gById[declared.lowercaseString]; if (exact.length) return exact;
+    NSString *t = tail_of(declared), *byTail = t.length ? gByTail[t] : nil; return byTail.length ? byTail : nil;
+}
+TargetApp *app_describe(NSString *bundle) {
+    NSString *real = app_installed_bundle(bundle); if (!real) return nil; TargetApp *a = nil;
+    @try { a = describe([(id)rl_getClass("LSApplicationProxy") applicationProxyForIdentifier:real]); } @catch (id e) { a = nil; }
+    if (!a) { a = [TargetApp new]; a.bundle = real; }
+    if (!a.bundle.length) a.bundle = real; if (!a.name.length) a.name = real; return a;
+}
 NSArray<TargetApp *> *app_list(void) {
     if (!g_rl_ready) return @[]; NSMutableArray *out = [NSMutableArray array];
+    gById = [NSMutableDictionary dictionary]; gByTail = [NSMutableDictionary dictionary];
     @try { for (id p in [[(id)rl_getClass("LSApplicationWorkspace") defaultWorkspace] allInstalledApplications]) {
+            @try { index_note([p applicationIdentifier]); } @catch (id x) { }     // every app, system ones too: a tweak may name one
             if (![[p applicationType] isEqualToString:@"User"]) continue;
             TargetApp *a = describe(p); if (a && ![a.bundle isEqualToString:NSBundle.mainBundle.bundleIdentifier]) [out addObject:a]; }
     } @catch (id e) { rl_log(@"[APPS] list of apps: %@", e); }
+    gIndexedAt = NSDate.date.timeIntervalSince1970;
     return [out sortedArrayUsingComparator:^NSComparisonResult(TargetApp *x, TargetApp *y) { return [x.name localizedCaseInsensitiveCompare:y.name]; }];
 }
 static int pid_of(NSString *bundle) {
@@ -74,6 +103,8 @@ static int is_arm64e(NSString *file) {      // apps from the App Store are arm64
 static void kernel_part(void) { int r = gNow->bootstrap(); app_log(r == 2 ? "[APPS] the app's threads are prepared" : "[APPS] the app could not be prepared"); }
 static NSString *enter(NSString *bundle) {
     if (!g_rl_ready) return T(@"Tap Inject on the Log tab first.");
+    NSString *real = app_installed_bundle(bundle);          // a package may name a com. id for an app the phone calls net.
+    if (!real) return T(@"This app is not installed."); bundle = real;
     if (engine_of(bundle)) { open_app(bundle, NO); return nil; }
     engine *e = NULL; for (int i = 0; i < NE && !e; i++) if (!gE[i].used) e = &gE[i];
     if (!e) return T(@"This run of jinsb has entered as many apps as it can. Close jinsb, open it again and tap Inject.");
@@ -107,17 +138,56 @@ void app_inject(NSString *bundle, void (^done)(NSString *)) {
 }
 
 // ---------------- the tweaks ----------------
-static NSString *app_of(NSDictionary *p) { id a = p[@"app"]; return [a isKindOfClass:NSString.class] && [a length] ? a : nil; }
+// What a package says it covers: its "filter_targets" ("*" = every app), its "app", and whatever the user typed
+// into its own "apps" setting. All of them are bundle ids, and all of them go through the same lookup.
+NSArray<NSString *> *app_tweak_targets(NSDictionary *p) {
+    NSMutableArray *t = [NSMutableArray array];
+    id listed = p[@"filter_targets"];
+    if ([listed isKindOfClass:NSArray.class]) for (id s in listed) if ([s isKindOfClass:NSString.class] && [s length] && ![t containsObject:s]) [t addObject:s];
+    id one = p[@"app"]; if ([one isKindOfClass:NSString.class] && [one length] && ![t containsObject:one]) [t addObject:one];
+    id typed = prefs_get(p[@"id"], @"apps");
+    if ([typed isKindOfClass:NSString.class] && [typed length])
+        for (NSString *s in [typed componentsSeparatedByString:@","]) {
+            NSString *w = [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (w.length && ![t containsObject:w]) [t addObject:w]; }
+    return t;
+}
+static BOOL covers(NSDictionary *p, NSString *bundle) {
+    if (!bundle.length) return NO;
+    for (NSString *t in app_tweak_targets(p)) {
+        if ([t isEqualToString:@"*"]) return YES;
+        NSString *real = app_installed_bundle(t) ?: t;
+        if ([real caseInsensitiveCompare:bundle] == NSOrderedSame) return YES;
+    }
+    return NO;
+}
 NSArray<NSDictionary *> *app_tweaks(NSString *bundle) {
-    NSMutableArray *a = [NSMutableArray array]; for (NSDictionary *p in sources_installed()) if ([app_of(p) isEqualToString:bundle] && rl_device_fits(p[@"only"])) [a addObject:p]; return a;
+    NSString *real = app_installed_bundle(bundle) ?: bundle; NSMutableArray *a = [NSMutableArray array];
+    for (NSDictionary *p in sources_installed()) if (covers(p, real) && rl_device_fits(p[@"only"])) [a addObject:p];
+    return a;
+}
+// The same rule as TweakGuard.availabilityStatus(): the tweak's own code has to be there, or the entry is
+// Unavailable and hooks nothing. A package with no "marker" is script-only: there is nothing to look for.
+BOOL app_tweak_available(NSString *identifier, NSString **why) {
+    if (why) *why = nil;
+    NSDictionary *p = sources_installed_package(identifier);
+    if (!p) { if (why) *why = T(@"not installed anymore"); return NO; }
+    NSString *marker = [p[@"marker"] isKindOfClass:NSString.class] ? p[@"marker"] : nil;
+    if (!marker.length) return YES;
+    id shipped = p[@"code_shipped"];
+    if ([shipped respondsToSelector:@selector(boolValue)] && ![shipped boolValue]) { if (why) *why = T(@"its own code is not in this build"); return NO; }
+    if (!NSClassFromString(marker)) { if (why) *why = [NSString stringWithFormat:T(@"no %@ class here"), marker]; return NO; }
+    return YES;
 }
 void tweak_script_set_active(NSString *identifier, BOOL on) {
-    NSString *app = app_of(sources_installed_package(identifier)); if (!app) { script_set_active(identifier, on); return; }
-    engine *e = engine_of(app); if (e) e->set_active(identifier, on);
+    NSDictionary *p = sources_installed_package(identifier); BOOL any = NO;
+    for (int i = 0; i < NE; i++) if (gE[i].bundle && covers(p, gE[i].bundle)) { gE[i].set_active(identifier, on); any = YES; }
+    if (!any) script_set_active(identifier, on);            // nothing of this package runs in an app: SpringBoard gets it
 }
 BOOL tweak_script_is_running(NSString *identifier) {
-    NSString *app = app_of(sources_installed_package(identifier)); if (!app) return script_is_running(identifier);
-    engine *e = engine_of(app); return e && e->is_running(identifier);
+    NSDictionary *p = sources_installed_package(identifier);
+    for (int i = 0; i < NE; i++) if (gE[i].bundle && covers(p, gE[i].bundle) && gE[i].is_running(identifier)) return YES;
+    return app_tweak_targets(p).count ? NO : script_is_running(identifier);
 }
 NSString *app_eval(NSString *code) { return gNow && *gNow->ready ? gNow->eval(code) : @"no app entered"; }
 NSString *app_hook_stats(void) { return gNow && *gNow->ready ? gNow->stats() : @"no app entered"; }

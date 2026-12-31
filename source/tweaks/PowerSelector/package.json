@@ -28,5 +28,10 @@
       "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
       "kind": "note"
     }
-  ]
+  ],
+  "filter_targets": [
+    "*"
+  ],
+  "marker": "PowerSelectorCore",
+  "code_shipped": false
 }

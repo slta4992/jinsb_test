@@ -32,6 +32,16 @@ for name in sorted(os.listdir(tweaks)) if os.path.isdir(tweaks) else []:
     if any(q['id'] == p['id'] for q, _, _ in packages): die(f'{name}: the id {p["id"]} is used twice')
     if p.get('only') not in (None, 'duo', 'bar'): die(f'{name}: "only" is "duo" (the two-display iPhone) or "bar" (every other device)')
     if 'app' in p and not (isinstance(p['app'], str) and re.fullmatch(r'[A-Za-z0-9.-]+', p['app'])): die(f'{name}: "app" is the bundle identifier of the app the tweak runs in')
+    # "filter_targets": the apps the per-app sheet offers this tweak for. "*" stands for every app.
+    if 'filter_targets' in p:
+        ft = p['filter_targets']
+        if not isinstance(ft, list) or not ft: die(f'{name}: "filter_targets" is a list of bundle ids, or ["*"] for every app')
+        for t in ft:
+            if not (isinstance(t, str) and (t == '*' or re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', t))):
+                die(f'{name}: "filter_targets" holds bundle ids ("*" = every app), not {t!r}')
+    # "marker": the class the tweak\'s own code defines; empty when there is nothing to look for yet.
+    if 'marker' in p and not (isinstance(p['marker'], str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', p['marker'] or '')):
+        die(f'{name}: "marker" is a class name, or "" when the tweak has no code of its own yet')
     js = os.path.join(d, 'tweak.js')
     if not os.path.isfile(js): die(f'{name}: no tweak.js')
     for r in p.get('prefs', []):
@@ -42,7 +52,8 @@ for name in sorted(os.listdir(tweaks)) if os.path.isdir(tweaks) else []:
 if not packages: die('no tweak found in ' + tweaks)
 src_icon = os.path.join(a.folder, src.get('icon', 'icon.png'))
 b64 = lambda path: base64.b64encode(open(path, 'rb').read()).decode()
-INDEX = ('id', 'name', 'version', 'author', 'description', 'section', 'only', 'app')
+INDEX = ('id', 'name', 'version', 'author', 'description', 'section', 'only', 'app',
+         'filter_targets', 'marker', 'code_shipped', 'ref_id', 'ref_version')
 
 if a.inline:
     repo = {'name': src['name'], 'description': src.get('description', ''), 'packages': []}

@@ -9,6 +9,11 @@
    "author": "jinsb catalog",
    "description": "A row of emoji above the keyboard, with the ones you use most first.",
    "section": "Keyboard",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "BarMojiCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -42,6 +47,11 @@
    "author": "jinsb catalog",
    "description": "Face ID or passcode in front of the apps and folders you pick, and of the power menu.",
    "section": "Privacy",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "BioProtectCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -75,6 +85,11 @@
    "author": "jinsb catalog",
    "description": "Chooses which tweaks load inside which app, app by app, instead of turning them off on the whole device.",
    "section": "System",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "ChoicyCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -132,6 +147,11 @@
    "author": "jinsb catalog",
    "description": "More than one account in the same app: each account gets its own data container. Per-app from the Apps tab.",
    "section": "Apps",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "CraneCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -165,6 +185,14 @@
    "author": "jinsb catalog",
    "description": "Saves photos, videos, stories, reels and profile pictures in the apps that are on its list.",
    "section": "Apps",
+   "filter_targets": [
+    "com.burbn.instagram",
+    "com.atebits.Tweetie2",
+    "com.google.ios.youtube",
+    "com.zhiliaoapp.musically"
+   ],
+   "marker": "DLEasyCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -281,6 +309,11 @@
    "author": "jinsb catalog",
    "description": "One sheet for the power actions: respring, userspace reboot, safe mode and power off, instead of the two-button panel.",
    "section": "System",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "PowerSelectorCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -314,6 +347,11 @@
    "author": "jinsb catalog",
    "description": "Regroups the rows of the Settings app into tidier sections, without moving anything on disk.",
    "section": "Settings",
+   "filter_targets": [
+    "com.apple.Preferences"
+   ],
+   "marker": "ShuffleCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -347,6 +385,11 @@
    "author": "jinsb catalog",
    "description": "Icon themes in the SnowBoard format. The themes themselves are in jinsb/Themes (On My iPhone > jinsb > Themes).",
    "section": "Themes",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "SnowBoardCore",
+   "code_shipped": false,
    "prefs": [
     {
      "key": "enabled",
@@ -396,9 +439,19 @@
    "name": "Watusi",
    "version": "1.0",
    "author": "jinsb catalog",
-   "description": "Extra options for WhatsApp, kept to what the app itself already does. Runs inside WhatsApp only.",
+   "description": "Watusi for WhatsApp: WhatsApp, WhatsApp Business and the two duplicated builds. The tweak's own code is not part of this build, so the entry reports Unavailable and hooks nothing.",
    "section": "Apps",
    "app": "net.whatsapp.WhatsApp",
+   "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+   ],
+   "marker": "WatusiCore",
+   "code_shipped": false,
+   "ref_id": "com.fouadraheb.watusi3",
+   "ref_version": "1.3.34",
    "prefs": [
     {
      "key": "enabled",
@@ -419,7 +472,7 @@
     },
     {
      "key": "status",
-     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "title": "Unavailable: Watusi's own code is not in this build, so nothing is hooked. The switch is kept for when that code is there.",
      "kind": "note"
     }
    ],

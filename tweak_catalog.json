@@ -1,17 +1,105 @@
 {
-"keep_existing": [
-"MilkyWay", "2nd", "Atria", "ClipLog", "Cylinder",
-"NetHUD", "AppData", "PullOverX", "RealActionButton", "Themes"
-],
-"tweaks": [
-{ "id": "crane", "title": "Crane", "enabled": false, "supports_per_app_sheet": true, "ref_name": "opa334/Crane-Resources" },
-{ "id": "choicy", "title": "Choicy", "enabled": false, "supports_per_app_sheet": true },
-{ "id": "bioprotect", "title": "BioProtect", "enabled": false, "supports_per_app_sheet": true },
-{ "id": "snowboard", "title": "SnowBoard", "enabled": false, "supports_per_app_sheet": true },
-{ "id": "dleasy", "title": "DLEasy", "enabled": false, "supports_per_app_sheet": true },
-{ "id": "watusi", "title": "Watusi", "enabled": false, "supports_per_app_sheet": true, "ref_name": "FouadRaheb/Watusi-for-WhatsApp" },
-{ "id": "powerselector", "title": "PowerSelector", "enabled": false, "supports_per_app_sheet": true },
-{ "id": "barmoji", "title": "BarMoji", "enabled": false, "supports_per_app_sheet": true },
-{ "id": "shuffle", "title": "Shuffle", "enabled": false, "supports_per_app_sheet": true }
-]
+ "keep_existing": [
+  "MilkyWay",
+  "2nd",
+  "Atria",
+  "ClipLog",
+  "Cylinder",
+  "NetHUD",
+  "AppData",
+  "PullOverX",
+  "RealActionButton",
+  "Themes"
+ ],
+ "tweaks": [
+  {
+   "id": "crane",
+   "title": "Crane",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "ref_name": "opa334/Crane-Resources",
+   "filter_targets": [
+    "*"
+   ]
+  },
+  {
+   "id": "choicy",
+   "title": "Choicy",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "*"
+   ]
+  },
+  {
+   "id": "bioprotect",
+   "title": "BioProtect",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "*"
+   ]
+  },
+  {
+   "id": "snowboard",
+   "title": "SnowBoard",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "*"
+   ]
+  },
+  {
+   "id": "dleasy",
+   "title": "DLEasy",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "com.burbn.instagram",
+    "com.atebits.Tweetie2",
+    "com.google.ios.youtube",
+    "com.zhiliaoapp.musically"
+   ]
+  },
+  {
+   "id": "watusi",
+   "title": "Watusi",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "ref_name": "FouadRaheb/Watusi-for-WhatsApp",
+   "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+   ]
+  },
+  {
+   "id": "powerselector",
+   "title": "PowerSelector",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "*"
+   ]
+  },
+  {
+   "id": "barmoji",
+   "title": "BarMoji",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "*"
+   ]
+  },
+  {
+   "id": "shuffle",
+   "title": "Shuffle",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "filter_targets": [
+    "com.apple.Preferences"
+   ]
+  }
+ ]
 }
