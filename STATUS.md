@@ -31,6 +31,13 @@ Never edit `jinsb/default_source.json` by hand: edit `source/tweaks/` and rebuil
 
     python3 tools/make_source.py source --inline jinsb/default_source.json
     python3 tools/check_catalog.py          # also runs in .github/workflows/catalog-check.yml
+    python3 tools/test_check_catalog.py     # also runs in .github/workflows/catalog-check.yml
+
+`check_catalog.py [root]` checks the repository it sits in, or the tree you point it at.
+
+`test_check_catalog.py` is the guard's own test suite: each test builds a small tree, breaks exactly one
+rule and expects the guard to fail by name. `python3 tools/test_check_catalog.py` = 16 tests, stdlib
+only, no network. A new rule in the guard is not done until it has a tree that breaks it.
 
 ## Honest state of the 9 entries
 

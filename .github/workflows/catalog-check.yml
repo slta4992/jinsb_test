@@ -16,3 +16,5 @@ jobs:
           python-version: '3.12'
       - name: Check the tweak catalog against the app source
         run: python3 tools/check_catalog.py
+      - name: Prove every catalog rule still bites (self tests)
+        run: python3 tools/test_check_catalog.py
