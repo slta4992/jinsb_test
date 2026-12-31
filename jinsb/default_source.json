@@ -3,6 +3,105 @@
  "description": "Tweaks that come with the app.",
  "packages": [
   {
+   "id": "org.jinsb.barmoji",
+   "name": "BarMoji",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "A row of emoji above the keyboard, with the ones you use most first.",
+   "section": "Keyboard",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// BarMoji - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// BarMoji's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"BarMoji\";\nconst MARKER = \"BarMojiCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // BarMoji's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
+   "id": "org.jinsb.bioprotect",
+   "name": "BioProtect",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Face ID or passcode in front of the apps and folders you pick, and of the power menu.",
+   "section": "Privacy",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// BioProtect - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// BioProtect's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"BioProtect\";\nconst MARKER = \"BioProtectCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // BioProtect's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
+   "id": "org.jinsb.choicy",
+   "name": "Choicy",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Chooses which tweaks load inside which app, app by app, instead of turning them off on the whole device.",
+   "section": "System",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// Choicy - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// Choicy's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"Choicy\";\nconst MARKER = \"ChoicyCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // Choicy's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
    "id": "com.34306.cleardock",
    "name": "ClearDock",
    "version": "1.0",
@@ -25,6 +124,72 @@
    ],
    "script": "// ClearDock - the dock's platter carries the glass, and its image view is the shadow. SpringBoard has its own\n// methods to take the glass off a view and to put it back.\nfunction apply(on) {\n  for (const platter of views(\"SBFloatingDockPlatterView\")) {\n    const clear = on && !!pref(\"background\");\n    whenGone(platter, \"sbh_applyDockGlass\", 0);         // SpringBoard puts both back by itself if the app goes away\n    if (platter.sbh_hasGlass() === clear) clear ? platter.sbh_removeGlass() : platter.sbh_applyDockGlass();\n    for (const part of platter.subviews()) {\n      if (String(part.class()) !== \"UIImageView\") continue;\n      const hidden = on && !!pref(\"shadow\");\n      whenGone(part, \"setHidden:\", 0);\n      if (part.isHidden() !== hidden) part.setHidden_(hidden);\n    }\n  }\n}\nlet on = true;\napply(on);\nonPrefs(() => apply(on));\nonSwitch(state => { on = state; apply(on); });\nevery(5, () => apply(on));                              // a dock that was made later (another display, a rotation)\n",
    "iconData": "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"
+  },
+  {
+   "id": "org.jinsb.crane",
+   "name": "Crane",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "More than one account in the same app: each account gets its own data container. Per-app from the Apps tab.",
+   "section": "Apps",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// Crane - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// Crane's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"Crane\";\nconst MARKER = \"CraneCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // Crane's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
+   "id": "org.jinsb.dleasy",
+   "name": "DLEasy",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Saves photos, videos, stories, reels and profile pictures in the apps that are on its list.",
+   "section": "Apps",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// DLEasy - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// DLEasy's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"DLEasy\";\nconst MARKER = \"DLEasyCore\";\nconst TARGET_APPS = [\"com.burbn.instagram\", \"com.atebits.Tweetie2\", \"com.facebook.Facebook\", \"com.zhiliaoapp.musically\", \"com.google.ios.youtube\", \"com.ss.iphone.ugc.Ame\"];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // DLEasy's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
   },
   {
    "id": "com.34306.fbpluslite",
@@ -110,6 +275,105 @@
    "iconData": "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"
   },
   {
+   "id": "org.jinsb.powerselector",
+   "name": "PowerSelector",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "One sheet for the power actions: respring, userspace reboot, safe mode and power off, instead of the two-button panel.",
+   "section": "System",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// PowerSelector - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// PowerSelector's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"PowerSelector\";\nconst MARKER = \"PowerSelectorCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // PowerSelector's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
+   "id": "org.jinsb.shuffle",
+   "name": "Shuffle",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Regroups the rows of the Settings app into tidier sections, without moving anything on disk.",
+   "section": "Settings",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// Shuffle - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// Shuffle's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"Shuffle\";\nconst MARKER = \"ShuffleCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // Shuffle's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
+   "id": "org.jinsb.snowboard",
+   "name": "SnowBoard",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Icon themes in the SnowBoard format. The themes themselves are in jinsb/Themes (On My iPhone > jinsb > Themes).",
+   "section": "Themes",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// SnowBoard - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// SnowBoard's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"SnowBoard\";\nconst MARKER = \"SnowBoardCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // SnowBoard's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
+  },
+  {
    "id": "com.34306.tiktoklite",
    "name": "TikTok Lite",
    "version": "1.0",
@@ -126,6 +390,40 @@
     }
    ],
    "script": "// TikTok Lite - runs in the TikTok app (\"app\" in package.json).\n\n// Every answer of the server for the For You feed comes through here, with its list of videos. An ad is a video whose\n// isAds is set (BHTikTok by BandarHL uses the same mark).\nhook(\"AWEHotListDataController\", \"handleResponseModel:pullType:pullSuccess:\", (self, orig, answer, type, ok) => {\n  try {\n    const videos = pref(\"noads\") && answer ? answer.awemeList() : null;\n    if (videos) {\n      const kept = videos.filter(v => !v.isAds());\n      if (kept.length && kept.length < videos.length) { answer.setAwemeList_(kept); log((videos.length - kept.length) + \" ads left out\"); }\n    }\n  } catch (e) { log(\"list not read: \" + e); }\n  orig(answer, type, ok);\n});\n"
+  },
+  {
+   "id": "org.jinsb.watusi",
+   "name": "Watusi",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Extra options for WhatsApp, kept to what the app itself already does. Runs inside WhatsApp only.",
+   "section": "Apps",
+   "app": "com.whatsapp.WhatsApp",
+   "prefs": [
+    {
+     "key": "enabled",
+     "title": "Enabled",
+     "kind": "switch",
+     "default": false
+    },
+    {
+     "key": "apps",
+     "title": "Apps this tweak covers (bundle ids, separated by commas)",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "key": "perapp",
+     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "kind": "note"
+    },
+    {
+     "key": "status",
+     "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+     "kind": "note"
+    }
+   ],
+   "script": "// Watusi - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// Watusi's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"Watusi\";\nconst MARKER = \"WatusiCore\";\nconst TARGET_APPS = [\"com.whatsapp.WhatsApp\"];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // Watusi's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\nif (pref(\"enabled\")) apply();\n"
   },
   {
    "id": "com.34306.xlite",

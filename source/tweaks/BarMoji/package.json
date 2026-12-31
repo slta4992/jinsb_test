@@ -1,0 +1,32 @@
+{
+  "id": "org.jinsb.barmoji",
+  "name": "BarMoji",
+  "version": "1.0",
+  "author": "jinsb catalog",
+  "section": "Keyboard",
+  "description": "A row of emoji above the keyboard, with the ones you use most first.",
+  "prefs": [
+    {
+      "key": "enabled",
+      "title": "Enabled",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "apps",
+      "title": "Apps this tweak covers (bundle ids, separated by commas)",
+      "kind": "text",
+      "default": ""
+    },
+    {
+      "key": "perapp",
+      "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+      "kind": "note"
+    },
+    {
+      "key": "status",
+      "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+      "kind": "note"
+    }
+  ]
+}
