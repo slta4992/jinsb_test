@@ -1,0 +1,35 @@
+name: Probe macOS runners
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: probe ${{ matrix.label }}
+    runs-on: ${{ matrix.label }}
+    continue-on-error: true
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        label:
+          - macos-latest
+          - macos-13
+          - macos-13-large
+          - macos-14
+          - macos-14-large
+          - macos-14-xlarge
+          - macos-15
+          - macos-15-intel
+          - macos-15-large
+          - macos-15-xlarge
+          - macos-26
+          - macos-12
+    steps:
+      - name: Identify runner
+        run: |
+          echo "LABEL=${{ matrix.label }}"
+          sw_vers || true
+          uname -m || true
+          xcodebuild -version || true
