@@ -1,17 +1,18 @@
-//
-//  TweakGuard.swift
-//  jinsb
-//
-//  One place that answers "can this tweak run here?". A tweak that is not injected, or that has no
-//  entitlement in the app it is asked about, is "Unavailable" - never a half hook, never a crash and
-//  never a respring. The scripts in the catalog apply the same rule in JavaScript.
-//
-
 import Foundation
 
 struct TweakGuard {
     static func availabilityStatus(for tweakId: String, dylibPresent: Bool, hasEntitlement: Bool) -> String {
         guard dylibPresent && hasEntitlement else { return "Unavailable" }
-        return tweakId.isEmpty ? "Unavailable" : "Ready"
+        return tweakId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Unavailable" : "Ready"
+    }
+
+    static func markerAvailable(_ markerName: String) -> Bool {
+        guard !markerName.isEmpty else { return false }
+        return NSClassFromString(markerName) != nil
+    }
+
+    static func evaluate(tweakId: String, markerName: String, hasEntitlement: Bool) -> String {
+        let present = markerAvailable(markerName)
+        return availabilityStatus(for: tweakId, dylibPresent: present, hasEntitlement: hasEntitlement)
     }
 }
