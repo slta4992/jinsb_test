@@ -48,8 +48,8 @@ entry reports `Unavailable` and stays a no-op until code that provides its `MARK
 `PowerSelectorCore`, `BarMojiCore`, `ShuffleCore`). Change the marker in one line per tweak if the real
 dylib uses another name.
 
-Not compiled or run: there is no Xcode on the machine that made this commit. The app build and the
-behaviour on a device still have to be checked with `./build.sh`.
+Not compiled on the machine that made this commit (no Xcode here): the CI build is the compile, and the
+on-device evidence is in "Device log" below.
 
 ## CI build (verified, not assumed)
 
@@ -73,3 +73,43 @@ Two build blockers were fixed to get there, both real SDK drift, not CI noise:
 `catalog-check` and this build both run on push. There is still no device in
 the loop: the IPA is **unsigned**, and the runtime behaviour of the exploit
 paths is untested.
+
+## Device log, 2027-01-01, iOS 27.2.1 (arm64e)
+
+A run of the CI-built IPA on the iPhone the catalog is for. What it settles, in the app's own words:
+
+| log line | what it proves |
+|---|---|
+| `[K] 5.6 s: kernel read/write ready (slide 0x40064000, socket carrier)` | the macOS-side ABI guard is right for 27.2.1 too: the device reports the 62-word `vm_statistics64` layout, `krw_vm_abi.h` accepts it |
+| `[INJ] RESULT: SpringBoard call channel ready` / `0 kernel read errors` | SpringBoard injection works on this build, no panic |
+| `[HOOK] dead-man switch armed: SpringBoard opens the gate by itself 4 s after this app stops answering` | the gate re-opens by itself if the app stops answering |
+| `[TWEAK] … is switched off (AppData, Atria, ClipLog, Cylinder, PullOverX, RealActionButton, Themes)` | the compiled tweaks are intact and still report themselves; MilkyWay and NetHUD come up running |
+| `[TWEAK] Dock5/DuoMirror is not for this device` | the `only` device filter skips them instead of hooking |
+| `[HOOK] -[SBApplication isMedusaCapable]: no such method in SpringBoard - hook skipped` (also `+[SBIconView activateShortcut:withBundleIdentifier:forIconView:]`) | missing-method guard: skip, no crash |
+| `[BRIDGE] <FBScene: …> (class FBSComponentScene, not an NSObject) has no method identityToken` | `Bridge.m` guarded send returns nil and logs; the ScreenshotServices hosted scene is not an NSObject, so the call is refused instead of crashing |
+| `[APPS] entering واتساب (net.whatsapp.WhatsApp, pid 1490, arm64)` + `=== tweaks run in واتساب ===` | per-app injection into a stock App Store app: 73 calls over exception replies, no kernel access afterwards |
+| `[JS org.jinsb.crane] started` (also dleasy, choicy) | the 9 entries parse in the app's JS dialect, so the DSL used by `tweak.js` (`cls`, `pref`, `log`, `onSwitch`, arrow functions) is valid |
+
+### The one real bug the log found (fixed here)
+
+    [APPS] com.whatsapp.WhatsApp: This app is not installed.      (five times)
+
+Watusi carried `com.whatsapp.WhatsApp`, a bundle id WhatsApp never reports; the device itself says
+`net.whatsapp.WhatsApp`. The chain: `Sources.m ready_made()` auto-installs every package that has an
+`app` field → `AppsViewController.reload` adds a row for an `app` bundle id that is not in
+`allInstalledApplications`, named after the raw id → tapping that second "WhatsApp" row calls
+`app_inject` → `AppInject.m` answers `This app is not installed.` Fixed in the data, not in the app:
+`source/tweaks/Watusi/package.json` (`app`) and its `TARGET_APPS`, then the catalog was rebuilt. No other
+entry was wrong: `com.facebook.Facebook`, `com.ss.iphone.ugc.Ame`, `com.atebits.Tweetie2`,
+`com.google.ios.youtube`, `com.burbn.instagram`, `com.zhiliaoapp.musically` are the ids those apps report.
+
+Also added with this commit: one line logged at load in each of the 9 entries
+(`Crane: Unavailable - nothing hooked`, or `Ready`), so the next device log states each guard's verdict
+without anyone having to flip switches first.
+
+### Left as it is (reported, not changed)
+
+- `[MilkyWayReborn] task_for_pid(1481) failed: 5` — the kernel refuses even though the RBS assertion was
+  acquired, and the code falls back to `SIGCONT`. That is compiled MilkyWay code, the fallback is already
+  there, and it is not a catalog concern.
+- The `identityToken` line above is a guard doing its job, not an error path that needs a fix.

@@ -48,4 +48,6 @@ function undo() {
 }
 
 onSwitch(on => { if (on) apply(); else undo(); });
+// One line at load, so the Log says what this entry decided: Ready, or Unavailable with nothing hooked.
+log(LABEL + ": " + status() + (pref("enabled") ? "" : " (switch off)"));
 if (pref("enabled")) apply();
