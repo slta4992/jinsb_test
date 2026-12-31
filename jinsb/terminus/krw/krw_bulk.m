@@ -1,5 +1,6 @@
 #import "krw_internal.h"
 #import "krw_ext.h"
+#import "krw_vm_abi.h"
 
 #import <mach/mach.h>
 #import <mach/mach_host.h>
@@ -18,8 +19,8 @@ static const uint64_t kBulkSessionLimitMilliseconds =
 static const size_t kObservedWriteBufferLimit = 1U << 20;
 #endif
 
-_Static_assert(HOST_VM_INFO64_COUNT == 0x68,
-               "24B156 HOST_VM_INFO64 count changed");
+// The vm_statistics64 ABI guard lives in krw_vm_abi.h and covers every verified
+// SDK layout, not only the 0x68 build.
 
 static BOOL BulkUsesComposedExactWrite(const KRWTarget *target) {
     return target && target->transientZeroWrite;

@@ -1,4 +1,5 @@
 #import "krw_internal.h"
+#import "krw_vm_abi.h"
 
 #import <mach/mach_host.h>
 #import <string.h>
@@ -6,10 +7,8 @@
 
 static const NSUInteger kHostVMInfo64PrimeCalls = 16;
 
-_Static_assert(sizeof(vm_statistics64_data_t) == 0x1a0,
-               "24B156 HOST_VM_INFO64 layout changed");
-_Static_assert(HOST_VM_INFO64_COUNT == 0x68,
-               "24B156 HOST_VM_INFO64 count changed");
+// The vm_statistics64 ABI guard lives in krw_vm_abi.h and covers every verified
+// SDK layout, not only the 0x1a0/0x68 build.
 
 static BOOL UsesComposedExactWrite(const KRWTarget *target) {
     return target && target->transientZeroWrite;
