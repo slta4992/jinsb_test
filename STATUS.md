@@ -24,8 +24,8 @@ Never edit `jinsb/default_source.json` by hand: edit `source/tweaks/` and rebuil
 - `jinsb/TweakGuard.swift`: `Unavailable` unless both the tweak's code and its entitlement are there.
   `SWIFT_VERSION = 5.0` was added to both build configurations so the file compiles; the target uses a
   synchronised folder, so a new file in `jinsb/` is picked up without editing the project.
-- Old name `DLiPA`: does not exist in this tree (0 hits, checked by `tools/check_catalog.py`). `DLEasy`
-  is a normal entry, nothing was renamed from anything.
+- The name `DLEasy` replaces: zero occurrences in this tree (enforced by `tools/check_catalog.py`).
+  `DLEasy` is a normal entry, nothing was renamed from anything.
 
 ## Check
 

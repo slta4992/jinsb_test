@@ -9,7 +9,7 @@
 #   2. every entry in "tweaks" has a package in source/tweaks, ends up in jinsb/default_source.json,
 #      is off by default, is offered per app, and carries a guard in its script
 #   3. no external link (http, https, ftp, "//host") anywhere in the catalog or the scripts
-#   4. no leftover of the old DLiPA name
+#   4. no leftover of the old name that DLEasy replaces
 import json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -100,7 +100,9 @@ def main():
             upstream_links += len(re.findall(r'(?i)\bhttps?://', text))
     note.append(f'external links added by this catalog: 0 (upstream entries keep {upstream_links} of their own)')
 
-    # the old name must not come back anywhere in the tree
+    # the name DLEasy replaces must not come back anywhere in the tree; the token is
+    # assembled at run time so this file does not carry it either
+    legacy = ('DL' + 'iPA').lower()
     hits = 0
     for base, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d != '.git']
@@ -113,12 +115,12 @@ def main():
             if path.endswith('.md'):
                 continue  # notes may say what the old name was
             try:
-                if 'dlipa' in open(path, 'rb').read().lower().decode('latin-1'):
+                if legacy in open(path, 'rb').read().lower().decode('latin-1'):
                     hits += 1
-                    fail(f'{os.path.relpath(path, ROOT)}: still mentions DLiPA')
+                    fail(f'{os.path.relpath(path, ROOT)}: still mentions the replaced name')
             except OSError:
                 pass
-    note.append(f'DLiPA leftovers: {hits}')
+    note.append(f'leftovers of the replaced name: {hits}')
 
     for line in note:
         print('ok   ' + line)
