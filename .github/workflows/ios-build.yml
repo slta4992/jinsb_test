@@ -13,14 +13,11 @@ on:
 
 jobs:
   build:
-    name: build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # macos-latest is the only hosted image that carries an SDK new enough for
+    # this target: macos-15-intel still ships Xcode 16.4 / iOS 18.5 SDK, and the
+    # arm64-only labels resolve to a configuration this account cannot acquire.
+    runs-on: macos-latest
     timeout-minutes: 45
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15-intel]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,6 +27,17 @@ jobs:
           sw_vers
           uname -m
           xcodebuild -version
+          SDK=$(xcodebuild -showsdks | sed -n 's/.*iphoneos\([0-9.]*\).*/\1/p' | sort -V | tail -1)
+          echo "iPhoneOS SDK: ${SDK:-unknown}"
+          if [ -z "$SDK" ]; then
+            echo "::error::No iPhoneOS SDK on this runner."
+            exit 1
+          fi
+          MAJOR=${SDK%%.*}
+          if [ "$MAJOR" -lt 26 ]; then
+            echo "::error::iPhoneOS SDK $SDK is too old; this target needs 26.5 or newer."
+            exit 1
+          fi
 
       - name: Generate and verify catalog
         run: |
@@ -57,7 +65,7 @@ jobs:
           mkdir -p build/Payload
           APP_PATH=$(find build/Build/Products -maxdepth 3 -name "*.app" | head -n 1)
           if [ -z "$APP_PATH" ]; then
-            echo "Error: .app bundle not found"
+            echo "::error::.app bundle not found"
             find build/Build/Products -maxdepth 3 || true
             exit 1
           fi
@@ -66,11 +74,12 @@ jobs:
           cd build
           zip -qry jinsb.ipa Payload
           ls -l jinsb.ipa
+          echo "sha256: $(shasum -a 256 jinsb.ipa | cut -d' ' -f1)"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: jinsb-ipa-${{ matrix.os }}
+          name: jinsb-ipa
           path: build/jinsb.ipa
           if-no-files-found: error
 
@@ -78,6 +87,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xcodebuild-log-${{ matrix.os }}
+          name: xcodebuild-log
           path: build/xcodebuild.log
           if-no-files-found: warn

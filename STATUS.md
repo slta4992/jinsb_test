@@ -50,3 +50,26 @@ dylib uses another name.
 
 Not compiled or run: there is no Xcode on the machine that made this commit. The app build and the
 behaviour on a device still have to be checked with `./build.sh`.
+
+## CI build (verified, not assumed)
+
+`.github/workflows/ios-build.yml` builds the app unsigned on `macos-latest`
+(macOS 26 arm64, Xcode 26.6, iPhoneOS 26.5 SDK) and uploads `jinsb-ipa`.
+First green run: `ba52094` — `Default Build` produced `Payload/jinsb.app/jinsb`,
+Mach-O **arm64e** (PAC), `CFBundleIdentifier com.mlgm.jinsb`, min iOS 26.5,
+with `default_source.json` carrying 16 packages (7 original + 9 added).
+
+Two build blockers were fixed to get there, both real SDK drift, not CI noise:
+
+1. `krw_bulk.m` / `krw_ane_read.m` asserted `HOST_VM_INFO64_COUNT == 0x68` and
+   `sizeof(vm_statistics64_data_t) == 0x1a0`. On the iPhoneOS 26.5 SDK that
+   layout is 62 words / 0xf8 bytes; 104 words belongs to the 27.x SDK. Both
+   asserts now route through `krw_vm_abi.h`, which accepts either verified
+   layout and fails the build on anything else. All buffers already size
+   themselves from `HOST_VM_INFO64_COUNT`, so nothing else had to change.
+2. The linker rejects the tweak objects as plain `arm64` because they carry
+   authenticated-pointer relocations, so the CI build pins `ARCHS=arm64e`.
+
+`catalog-check` and this build both run on push. There is still no device in
+the loop: the IPA is **unsigned**, and the runtime behaviour of the exploit
+paths is untested.
