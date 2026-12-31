@@ -1,33 +1,53 @@
-name: iOS Build Check
+name: Build jinsb IPA
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Generate default_source.json
+      - name: Generate and verify catalog
         run: |
           python3 tools/make_source.py source --inline jinsb/default_source.json
           python3 tools/check_catalog.py
 
-      - name: Build with xcodebuild (no signing)
+      - name: Build app (unsigned)
         run: |
           mkdir -p build
           set -o pipefail
           xcodebuild -project jinsb.xcodeproj \
             -scheme jinsb \
-            -configuration Debug \
+            -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
             ARCHS=arm64e \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build | tee build/xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          mkdir -p build/Payload
+          APP_PATH=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: .app bundle not found"
+            exit 1
+          fi
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -qry jinsb.ipa Payload
+
+      - name: Upload jinsb.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinsb-ipa
+          path: build/jinsb.ipa
 
       - name: Upload build log on failure
         if: failure()
