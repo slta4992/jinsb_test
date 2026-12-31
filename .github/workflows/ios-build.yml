@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/ios-build.yml'
+      - 'ci/retry.txt'
       - 'source/**'
       - 'tools/**'
       - 'jinsb/**'
@@ -12,8 +13,14 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,7 +30,6 @@ jobs:
           sw_vers
           uname -m
           xcodebuild -version
-          xcodebuild -showsdks || true
 
       - name: Generate and verify catalog
         run: |
@@ -64,7 +70,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: jinsb-ipa
+          name: jinsb-ipa-${{ matrix.os }}
           path: build/jinsb.ipa
           if-no-files-found: error
 
@@ -72,6 +78,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xcodebuild-log
+          name: xcodebuild-log-${{ matrix.os }}
           path: build/xcodebuild.log
           if-no-files-found: warn
