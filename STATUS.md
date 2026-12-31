@@ -113,3 +113,33 @@ without anyone having to flip switches first.
   acquired, and the code falls back to `SIGCONT`. That is compiled MilkyWay code, the fallback is already
   there, and it is not a catalog concern.
 - The `identityToken` line above is a guard doing its job, not an error path that needs a fix.
+
+## Watusi, checked against upstream (2027-01-01)
+
+The entry called Watusi is not the tweak Watusi, and the difference is worth writing down:
+
+| | upstream Watusi (FouadRaheb/Watusi-for-WhatsApp) | this catalog's entry |
+|---|---|---|
+| what it is | a compiled tweak with a settings bundle, shipped as the jailbreak package `com.fouadraheb.watusi3` (Watusi 3, 1.3.34) and as modified WhatsApp builds | a JS catalog entry with a switch and no code |
+| apps it covers | `net.whatsapp.WhatsApp`, `net.whatsapp.WhatsAppSMB`, `com.fouadraheb.watusi`, `com.fouadraheb.watusiSMB` | used to be one id, now the same four |
+| what it does when switched on | its own hooks | logs `Unavailable`, hooks nothing (`code_shipped: false`) |
+
+Why it cannot be "imported": jinsb injects **JavaScript** into the app it enters; Watusi ships a
+**compiled dylib**. There is no path from that package to this engine without rewriting the
+behaviour in JS. So the entry now says exactly that in the app ("Unavailable ... its own code is
+not in this build") instead of carrying a switch that looks live. `ref_id` / `ref_version` on the
+package keep the upstream identity on the record.
+
+## What the Apps tab does now
+
+- A bundle id a package names is looked up among the installed apps, by exact id and then by the
+  last two components of the id (`whatsapp.WhatsApp`). That is how a `com.` name lands on an app
+  the phone reports as `net.` (WhatsApp moved that way between two releases), and how WhatsApp
+  Business / the duplicated builds are told apart (their tails differ).
+- An id no app has adds **no row**: the log says which package named it and that it was skipped.
+  That row was the source of the five `This app is not installed.` lines.
+- The per-app sheet shows every package that covers the app: `filter_targets` + `app` + whatever
+  the user typed into the tweak's own "apps" setting. Each row carries its guard verdict.
+- "With tweaks" lists apps a package names itself or an app tweaks are already running in; an app
+  covered only by a `"*"` tweak stays under "Other apps" but its page still lists those tweaks.
+- Tweaks tab: a source tweak whose own code is not in this build reads `Unavailable`.
