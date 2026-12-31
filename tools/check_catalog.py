@@ -10,9 +10,16 @@
 #      is off by default, is offered per app, and carries a guard in its script
 #   3. no external link (http, https, ftp, "//host") anywhere in the catalog or the scripts
 #   4. no leftover of the old name that DLEasy replaces
+#
+# The tree it checks is the repository it lives in, or one given on the command line:
+#   python3 tools/check_catalog.py [root]
+# The self tests (tools/test_check_catalog.py) use that to check a tree of their own.
 import json, os, re, sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if len(sys.argv) > 1:
+    ROOT = os.path.abspath(sys.argv[1])
+else:
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, 'tweak_catalog.json')
 BUILT = os.path.join(ROOT, 'jinsb', 'default_source.json')
 SOURCES = os.path.join(ROOT, 'source', 'tweaks')
