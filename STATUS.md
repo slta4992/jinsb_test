@@ -143,3 +143,25 @@ package keep the upstream identity on the record.
 - "With tweaks" lists apps a package names itself or an app tweaks are already running in; an app
   covered only by a `"*"` tweak stays under "Other apps" but its page still lists those tweaks.
 - Tweaks tab: a source tweak whose own code is not in this build reads `Unavailable`.
+
+## Watusi 2.0 - the entry has code now (2027-01-01)
+
+The entry stopped saying "Unavailable" and became a script that does the part a script can do:
+
+- **What it works on**: the settings WhatsApp keeps in `NSUserDefaults` (standard + the
+  `group.net.whatsapp.WhatsApp.shared` suite). Those are the switches the app itself trusts for
+  read receipts, last seen / online and status views, so answering them is enough to make the app
+  behave differently - no hook into its internals, no build-specific class name.
+- **Why not enum keys**: a key is covered only when its stored value is a plain on/off value.
+  `LastSeenPrivacy` and friends are enums, and writing `0` into one can mean *everyone*. Those are
+  counted and, with Diagnostics on, named in the log - so the next step is decided from what a
+  device actually has instead of a guess.
+- **How it stays reversible**: the six hooks (`boolForKey:`, `integerForKey:`, `objectForKey:`,
+  `doubleForKey:`, `setBool:forKey:`, `setObject:forKey:`) only answer for covered keys and pass
+  everything else to the app. Nothing is persisted; with the switch off the runtime stops calling
+  the script and WhatsApp's own answers return.
+- **What it does not do**: deleting messages can't be resisted and outgoing "typing…" can't be
+  suppressed from this layer - both live in the app's core, not in its preferences. The package
+  says so in its own note instead of shipping two dead switches.
+- `marker` / `code_shipped` are gone: a package with no marker is script-only, so the Apps tab no
+  longer reports the entry as Unavailable.

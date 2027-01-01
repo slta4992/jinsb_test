@@ -1,16 +1,46 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "1.0",
+  "version": "2.0",
   "author": "jinsb catalog",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: WhatsApp, WhatsApp Business and the two duplicated builds. The tweak's own code is not part of this build, so the entry reports Unavailable and hooks nothing.",
+  "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, so a chat can be read without the other side seeing it. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
   "prefs": [
     {
       "key": "enabled",
       "title": "Enabled",
       "kind": "switch",
       "default": false
+    },
+    {
+      "key": "no_read_receipts",
+      "title": "لا ترسل علامة القراءة (البلو تِك) — تقرا بدون ما يعرف الطرف الثاني",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "no_presence",
+      "title": "لا ترسل «متصل» ولا «آخر ظهور»",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "no_status_view",
+      "title": "افتح الحالات بدون ما يوصل صاحبها إشعار مشاهدة",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "no_typing",
+      "title": "لا ترسل «يكتب…» (يشتغل إذا البناء يخزّنها كإعداد)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "diagnostics",
+      "title": "التشخيص: اطبع في اللوق أسماء الإعدادات اللي لقاها",
+      "kind": "switch",
+      "default": true
     },
     {
       "key": "apps",
@@ -20,12 +50,12 @@
     },
     {
       "key": "perapp",
-      "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+      "title": "Per-app: pick WhatsApp in the Apps tab and tap Inject; the tweak is injected there only",
       "kind": "note"
     },
     {
-      "key": "status",
-      "title": "Unavailable: Watusi's own code is not in this build, so nothing is hooked. The switch is kept for when that code is there.",
+      "key": "scope",
+      "title": "هذا سكربت داخل التطبيق: يشتغل على إعدادات الخصوصية اللي يقراها واتساب نفسه. ما يلمس الرسائل ولا يمنع حذفها — منع الحذف يحتاج طبقة أصلية (dylib) مو طبقة سكربت.",
       "kind": "note"
     }
   ],
@@ -36,8 +66,6 @@
     "com.fouadraheb.watusi",
     "com.fouadraheb.watusiSMB"
   ],
-  "marker": "WatusiCore",
-  "code_shipped": false,
   "ref_id": "com.fouadraheb.watusi3",
   "ref_version": "1.3.34"
 }

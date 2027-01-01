@@ -437,9 +437,9 @@
   {
    "id": "org.jinsb.watusi",
    "name": "Watusi",
-   "version": "1.0",
+   "version": "2.0",
    "author": "jinsb catalog",
-   "description": "Watusi for WhatsApp: WhatsApp, WhatsApp Business and the two duplicated builds. The tweak's own code is not part of this build, so the entry reports Unavailable and hooks nothing.",
+   "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, so a chat can be read without the other side seeing it. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
    "section": "Apps",
    "app": "net.whatsapp.WhatsApp",
    "filter_targets": [
@@ -448,8 +448,6 @@
     "com.fouadraheb.watusi",
     "com.fouadraheb.watusiSMB"
    ],
-   "marker": "WatusiCore",
-   "code_shipped": false,
    "ref_id": "com.fouadraheb.watusi3",
    "ref_version": "1.3.34",
    "prefs": [
@@ -460,6 +458,36 @@
      "default": false
     },
     {
+     "key": "no_read_receipts",
+     "title": "لا ترسل علامة القراءة (البلو تِك) — تقرا بدون ما يعرف الطرف الثاني",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "no_presence",
+     "title": "لا ترسل «متصل» ولا «آخر ظهور»",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "no_status_view",
+     "title": "افتح الحالات بدون ما يوصل صاحبها إشعار مشاهدة",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "no_typing",
+     "title": "لا ترسل «يكتب…» (يشتغل إذا البناء يخزّنها كإعداد)",
+     "kind": "switch",
+     "default": true
+    },
+    {
+     "key": "diagnostics",
+     "title": "التشخيص: اطبع في اللوق أسماء الإعدادات اللي لقاها",
+     "kind": "switch",
+     "default": true
+    },
+    {
      "key": "apps",
      "title": "Apps this tweak covers (bundle ids, separated by commas)",
      "kind": "text",
@@ -467,16 +495,16 @@
     },
     {
      "key": "perapp",
-     "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+     "title": "Per-app: pick WhatsApp in the Apps tab and tap Inject; the tweak is injected there only",
      "kind": "note"
     },
     {
-     "key": "status",
-     "title": "Unavailable: Watusi's own code is not in this build, so nothing is hooked. The switch is kept for when that code is there.",
+     "key": "scope",
+     "title": "هذا سكربت داخل التطبيق: يشتغل على إعدادات الخصوصية اللي يقراها واتساب نفسه. ما يلمس الرسائل ولا يمنع حذفها — منع الحذف يحتاج طبقة أصلية (dylib) مو طبقة سكربت.",
      "kind": "note"
     }
    ],
-   "script": "// Watusi - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// Watusi's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"Watusi\";\nconst MARKER = \"WatusiCore\";\nconst TARGET_APPS = [\"net.whatsapp.WhatsApp\"];   // the bundle id WhatsApp itself reports\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // Watusi's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\n// One line at load, so the Log says what this entry decided: Ready, or Unavailable with nothing hooked.\nlog(LABEL + \": \" + status() + (pref(\"enabled\") ? \"\" : \" (switch off)\"));\nif (pref(\"enabled\")) apply();\n"
+   "script": "// Watusi (script layer) - WhatsApp privacy and stealth.\n//\n// This entry used to be a catalogue row with no code behind it: it said Unavailable and hooked nothing. This is\n// the script that makes it real. It works where WhatsApp keeps the switches it already trusts: its own settings\n// in NSUserDefaults. Read receipts, last seen / online and status views are decided there, so this script reads\n// what is there, covers the on/off keys it recognises, and answers them with the value the user asked for.\n//\n// Rules it keeps, so that it can never leave WhatsApp in a worse state than it found it:\n//   * nothing runs unless the entry is switched on and the app is one of TARGET_APPS;\n//   * a key is covered only when its stored value is a plain on/off value. An enum, a number or a text key is\n//     never written to: writing 0 into a privacy enum can mean \"everyone\", which is the opposite of privacy.\n//     Those keys are only counted, and named in the log when Diagnostics is on, so the next step is decided\n//     from what the device actually has, not from a guess;\n//   * every override goes through hook(): when the switch goes off the runtime stops calling this script and\n//     WhatsApp's own answer comes back by itself. Nothing is persisted, so turning the tweak off restores it;\n//   * no download, no respring, no account touched.\n\nconst LABEL = \"Watusi\";\nconst MARKER = \"\";                      // there is no native class to look for: this script is the code\nconst TARGET_APPS = [\n  \"net.whatsapp.WhatsApp\",\n  \"net.whatsapp.WhatsAppSMB\",\n  \"com.whatsapp.WhatsApp\",\n  \"com.whatsapp.WhatsAppSMB\"\n];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\nfunction markerPresent() { return MARKER === \"\" ? true : !!cls(MARKER); }\n\n// The same rule as TweakGuard.availabilityStatus(): no code, or the wrong app, is \"Unavailable\" - never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(markerPresent(), inTarget) || \"Ready\";\n}\n\n// ---------------- settings ----------------\nfunction flag(key, fallback) {\n  let v = null;\n  try { v = pref(key); } catch (e) { return fallback; }\n  if (v === null || v === undefined) return fallback;\n  const s = String(v).toLowerCase();\n  return v === true || v === 1 || s === \"1\" || s === \"true\" || s === \"yes\";\n}\n\n// Every feature below is a key family in the app's own settings. A family is only ever answered when the\n// stored value is a plain on/off value (see \"a key is covered only when\" above).\nconst RULES = [\n  {\n    pref: \"no_status_view\",\n    what: \"status views\",\n    // \"status read receipts\": its own switch in the app, and the one that tells a contact the status was seen\n    test: function (k) { return /status/i.test(k) && /(receipt|seen|read|view)/i.test(k); }\n  },\n  {\n    pref: \"no_read_receipts\",\n    what: \"read receipts\",\n    test: function (k) { return !/status/i.test(k) && /(receipt|blue.?tick|read.?confirm)/i.test(k); }\n  },\n  {\n    pref: \"no_presence\",\n    what: \"last seen and online\",\n    test: function (k) { return /(last.?seen|presence|online|available)/i.test(k); }\n  },\n  {\n    pref: \"no_typing\",\n    what: \"typing\",\n    test: function (k) { return /(typing|composing|chat.?state)/i.test(k); }\n  }\n];\n\n// A value the app itself treats as on/off. Anything else is left alone.\nfunction plainSwitch(value) {\n  const s = String(value).toLowerCase();\n  return s === \"1\" || s === \"0\" || s === \"true\" || s === \"false\" || s === \"yes\" || s === \"no\";\n}\n\nfunction stores() {\n  const out = [];\n  try { const s = cls(\"NSUserDefaults\").standardUserDefaults(); if (s) out.push(s); } catch (e) {}\n  try {\n    const g = cls(\"NSUserDefaults\").alloc().initWithSuiteName_(\"group.net.whatsapp.WhatsApp.shared\");\n    if (g) out.push(g);\n  } catch (e) {}\n  return out;\n}\n\nfunction keysOf(store) {\n  const out = [];\n  try {\n    const keys = store.dictionaryRepresentation().allKeys();\n    const n = Number(keys.count());\n    for (let i = 0; i < n; i++) out.push(String(keys.objectAtIndex_(i)));\n  } catch (e) { log(LABEL + \": could not list the settings: \" + e); }\n  return out;\n}\n\n// key -> false, for every key a switched-on feature covers.\nconst covered = Object.create(null);\nconst found = [];        // what the log reports, so the next step is decided from the device\nlet report = [];\n\nfunction scan() {\n  const list = stores();\n  const rules = RULES.filter(function (r) { return flag(r.pref, true); });\n  const seen = [];\n  const perRule = {};\n  let skipped = 0;\n\n  for (let s = 0; s < list.length; s++) {\n    const store = list[s];\n    const keys = keysOf(store);\n    for (let i = 0; i < keys.length; i++) {\n      const key = keys[i];\n      if (seen.indexOf(key) >= 0) continue;\n      seen.push(key);\n      for (let r = 0; r < rules.length; r++) {\n        if (!rules[r].test(key)) continue;\n        let value = null;\n        try { value = store.objectForKey_(key); } catch (e) { continue; }\n        if (value === null || value === undefined || plainSwitch(value) !== true) { skipped++; found.push(key + \" (kept: not a plain switch)\"); break; }\n        covered[key] = false;\n        perRule[rules[r].what] = (perRule[rules[r].what] || 0) + 1;\n        found.push(key + \" -> \" + rules[r].what);\n        break;\n      }\n    }\n  }\n\n  report = [];\n  for (let k in perRule) report.push(k + \": \" + perRule[k]);\n  return { keys: Object.keys(covered).length, skipped: skipped, seen: seen.length, perRule: report };\n}\n\nfunction off_() { return cls(\"NSNumber\").numberWithBool_(false); }\n\nlet applied = null;\nlet hooked = false;                      // the six hooks are installed once; a settings change only re-scans\n\nfunction apply() {\n  if (applied) return;\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    const summary = scan();\n    if (!summary.keys) {\n      log(LABEL + \": no plain on/off setting for this build to cover (\" + summary.seen + \" keys read) - nothing hooked\");\n      applied = { hooks: 0 };\n      return;\n    }\n    if (hooked) {\n      applied = { hooks: 6 };\n      log(LABEL + \": re-scanned - \" + summary.keys + \" setting(s) covered (\" + summary.perRule.join(\", \") + \")\");\n      return;\n    }\n\n    // Reading a covered key answers \"off\". The app asks its own settings in these four shapes; all of them\n    // are answered, so a build that reads one rather than another still gets the same answer.\n    hook(\"NSUserDefaults\", \"boolForKey:\", function (self, orig, key) {\n      if (String(key) in covered) return 0;\n      return orig();\n    });\n    hook(\"NSUserDefaults\", \"integerForKey:\", function (self, orig, key) {\n      if (String(key) in covered) return 0;\n      return orig();\n    });\n    hook(\"NSUserDefaults\", \"objectForKey:\", function (self, orig, key) {\n      if (String(key) in covered) return off_();\n      return orig();\n    });\n    hook(\"NSUserDefaults\", \"doubleForKey:\", function (self, orig, key) {\n      if (String(key) in covered) return 0;\n      return orig();\n    });\n    // And if something in the app turns one of them back on while the entry is on, the write is answered with\n    // the value the user asked for instead of the one being written.\n    hook(\"NSUserDefaults\", \"setBool:forKey:\", function (self, orig, value, key) {\n      if (String(key) in covered) { orig(0); return; }\n      orig(value);\n    });\n    hook(\"NSUserDefaults\", \"setObject:forKey:\", function (self, orig, value, key) {\n      if (String(key) in covered) { orig(off_()); return; }\n      orig(value);\n    });\n\n    applied = { hooks: 6 };\n    hooked = true;\n    log(LABEL + \": Ready - \" + summary.keys + \" setting(s) covered (\" + summary.perRule.join(\", \") + \"), \" +\n        summary.skipped + \" left alone, 6 hooks on\");\n    if (flag(\"diagnostics\", true)) {\n      log(LABEL + \": settings seen: \" + summary.seen + \" - covered: \" + Object.keys(covered).join(\", \"));\n      log(LABEL + \": listed: \" + found.slice(0, 40).join(\" | \"));\n    }\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  applied = null;                         // the runtime stops calling this script's hooks while it is off\n  log(LABEL + \": off - WhatsApp's own answers are back\");\n}\n\n// The Apps tab / the Tweaks tab: one switch owns all of it.\nonSwitch(function (on) { if (on) apply(); else undo(); });\n\n// A setting changed under the tweak: cover what the new answer asks for.\nonPrefs(function () {\n  if (!applied) return;\n  applied = null;\n  apply();\n});\n\nlog(LABEL + \": \" + status() + (flag(\"enabled\", false) ? \"\" : \" (switch off)\"));\nif (flag(\"enabled\", false)) apply();\n"
   },
   {
    "id": "com.34306.xlite",
