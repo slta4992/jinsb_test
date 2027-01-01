@@ -111,6 +111,7 @@ void rl_deadman_message(uint64_t target, const char *selector, uint64_t arg);   
 // ---- helpers for the app ----
 extern int g_rl_keepalive;                 // 1 while SpringBoard holds that assertion
 int  rl_keepalive(void);                     // SpringBoard keeps this app running in the background; 0 = assertion held
+int  rl_hold_process(int pid);                // the same for another app that jinsb entered: iOS ends it later, so its tweaks last longer
 int  rl_app_icon(NSString *bundle, NSString *path);     // SpringBoard writes the icon of an app as PNG; 0 = written (not in app engines)
 int  rl_screenshot(NSString *path);          // SpringBoard writes a PNG of the screen to that path; 0 = written
 int  rl_screenshot_display(NSString *display_name, int width, int height, NSString *path);   // one display (by CADisplay name), size in pixels

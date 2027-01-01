@@ -648,14 +648,28 @@ static id g_assertion, g_guard; int g_rl_keepalive;
 // resistance: none") and ends it first when memory runs short; the tweaks are gone then. SpringBoard may grant more:
 // resistance as for the app on screen (the user, an update or a respring can still close it) and a memory
 // rank just below that app.
-static void keep_from_being_ended(int pid) {
+static id keep_from_being_ended(int pid) {
     @try {
-        if (!rl_class("RBSAssertion") || !rl_class("RBSResistTerminationGrant") || !rl_class("RBSJetsamPriorityGrant")) return;
+        if (!rl_class("RBSAssertion") || !rl_class("RBSResistTerminationGrant") || !rl_class("RBSJetsamPriorityGrant")) return nil;
         id target = [(id)rl_getClass("RBSTarget") targetWithPid:pid], stay = [(id)rl_getClass("RBSResistTerminationGrant") grantWithResistance:40], band = [(id)rl_getClass("RBSJetsamPriorityGrant") grantWithBand:90];
-        if (!target || !stay || !band) return;
+        if (!target || !stay || !band) return nil;
         id a = [[(id)rl_getClass("RBSAssertion") alloc] initWithExplanation:@"jinsb" target:target attributes:@[stay, band]]; BOOL ok = a && [a acquireWithError:NULL];
-        rl_log(@"[BRIDGE] keep-alive: protection against being ended in the background -> %s", ok ? "granted" : "refused"); if (ok) g_guard = a;
+        rl_log(@"[BRIDGE] keep-alive: protection against being ended in the background -> %s", ok ? "granted" : "refused"); if (ok) { g_guard = a; return a; }
     } @catch (id e) { rl_log(@"[BRIDGE] keep-alive: no protection against being ended: %@", e); }
+    return nil;
+}
+// An app that jinsb entered is kept in the background the same way: while it is there, its tweaks are there, and it is
+// the background it goes to when the user closes it, not the end of the process. Only SpringBoard can grant this, so
+// the assertion is made there (rl_getClass resolves in the target) and this app holds the object.
+static id g_held_apps;
+int rl_hold_process(int pid) {
+    if (!g_rl_ready || pid <= 0) return -1;
+    @try {
+        id a = keep_from_being_ended(pid); if (!a) return -1;
+        if (!g_held_apps) g_held_apps = [NSMutableArray array];
+        if ([g_held_apps isKindOfClass:NSMutableArray.class]) [(NSMutableArray *)g_held_apps addObject:a];
+        rl_log(@"[BRIDGE] keep-alive: %d stays in the background while jinsb is running", pid); return 0;
+    } @catch (id e) { rl_log(@"[BRIDGE] keep-alive: %d: %@", pid, e); return -1; }
 }
 int rl_keepalive(void) {
     @autoreleasepool {

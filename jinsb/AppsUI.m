@@ -32,19 +32,25 @@ static UIImage *app_icon(NSString *bundle, void (^later)(UIImage *)) {
 - (void)reload { _tweaks = app_tweaks(_bundle); [self.tableView reloadData]; }
 - (void)viewDidLoad { [super viewDidLoad]; [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:SourcesChanged object:nil]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 3; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s ? 1 : MAX(_tweaks.count, 1); }
-- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return s ? nil : T(@"Tweaks"); }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return s == 2 ? T(@"When the app starts") : !s ? T(@"Tweaks") : nil; }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (!s) { NSInteger off = 0; for (NSDictionary *p in _tweaks) { NSString *why = nil; if (!app_tweak_available(p[@"id"], &why)) off++; }
         return off ? [NSString stringWithFormat:T(@"%ld of these have no code in this build: Unavailable, nothing hooked. The switches are kept for when that code is there."), (long)off] : nil; }
-    return T(@"The tweaks stay until the app is closed. Keep jinsb open in the background.");
+    if (s == 1) return T(@"The tweaks stay until the app is closed. Keep jinsb open in the background.");
+    return [NSString stringWithFormat:T(@"On: jinsb enters this app again by itself each time it starts - a tap on its icon, or iOS waking it for a notification - without opening it on screen. A closed app runs nothing, so there is nothing to keep on until it runs again. jinsb has %d of %d engines left for this run; when they are used up, close jinsb and open it again."), app_slots_free(), app_slots_all()];
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    if (ip.section) {
+    if (ip.section == 1) {
         BOOL on = app_is_running_tweaks(_bundle); cell.textLabel.textAlignment = NSTextAlignmentCenter; cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
         cell.textLabel.text = _busy ? T(@"Injecting…") : on ? T(@"Open") : T(@"Inject"); cell.textLabel.textColor = _busy ? UIColor.secondaryLabelColor : self.view.tintColor; return cell; }
+    if (ip.section == 2) {
+        cell.textLabel.text = T(@"Keep loaded"); cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        UISwitch *sw = [UISwitch new]; sw.on = app_auto_get(_bundle);
+        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { app_auto_set(_bundle, ((UISwitch *)a.sender).on); [self reload]; }] forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = sw; return cell; }
     if (!_tweaks.count) { cell.textLabel.text = T(@"No tweak for this app is installed"); cell.textLabel.textColor = UIColor.secondaryLabelColor; cell.selectionStyle = UITableViewCellSelectionStyleNone; return cell; }
     NSDictionary *p = _tweaks[ip.row]; NSString *identifier = p[@"id"]; BOOL settings = prefs_schema(identifier).count > 0;
     NSString *why = nil; BOOL ready = app_tweak_available(identifier, &why);
@@ -59,6 +65,7 @@ static UIImage *app_icon(NSString *bundle, void (^later)(UIImage *)) {
 }
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 2) return;
     if (!ip.section) { if (!_tweaks.count) return; NSDictionary *p = _tweaks[ip.row]; if (!prefs_schema(p[@"id"]).count) return;
         TweakPrefsViewController *page = [[TweakPrefsViewController alloc] initWithTweak:p[@"id"]]; page.title = p[@"name"] ?: p[@"id"]; [self.navigationController pushViewController:page animated:YES]; return; }
     if (_busy) return; _busy = YES; [self reload];

@@ -13,6 +13,11 @@ TargetApp *app_describe(NSString *bundle);                  // the app the phone
 NSString *app_installed_bundle(NSString *declared);         // the id the phone reports for that bundle id; nil = no app has it
 BOOL app_is_running_tweaks(NSString *bundle);               // an engine of this run stands in that app
 void app_inject(NSString *bundle, void (^done)(NSString *error));       // done on the main queue; nil = the tweaks run
+BOOL app_auto_get(NSString *bundle);                        // "Keep loaded": enter this app again each time it runs
+void app_auto_set(NSString *bundle, BOOL on);
+void app_auto_start(void);                                  // the background check; once, after Inject
+int  app_slots_free(void);                                  // engines of this run that are not used by an app yet
+int  app_slots_all(void);
 NSArray<NSDictionary *> *app_tweaks(NSString *bundle);      // the installed packages that cover that app
 NSArray<NSString *> *app_tweak_targets(NSDictionary *package);   // the apps a package covers ("*" = every app)
 BOOL app_tweak_available(NSString *identifier, NSString **why);  // NO + why: the tweak's own code is not there

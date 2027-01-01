@@ -159,7 +159,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 2.2;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/jinsb",
 					"$(SRCROOT)/jinsb/terminus/krw",
@@ -214,7 +214,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.1.1;
+				MARKETING_VERSION = 2.2;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/jinsb",
 					"$(SRCROOT)/jinsb/terminus/krw",

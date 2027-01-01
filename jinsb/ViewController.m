@@ -3,6 +3,7 @@
 #include <stdatomic.h>
 #include <sys/mount.h>
 #import "ViewController.h"
+#import "AppInject.h"
 #import "Prefs.h"
 
 #import "Kernel.h"
@@ -125,7 +126,7 @@ NSString *clean_old_models(void) {        // nil: started
         // hooks go in only after the kernel session has been closed
         NSArray *args = NSProcessInfo.processInfo.arguments;
         if (g_inj_ready && !rl_start()) {
-            rl_keepalive(); if ([args containsObject:@"selftest"]) rl_selftest(); app_log("=== ready ===");
+            rl_keepalive(); app_auto_start(); if ([args containsObject:@"selftest"]) rl_selftest(); app_log("=== ready ===");
             rl_log(@"%@", T(@"Keep this app open in the background: closing it or a respring removes the tweaks."));
             if ([args containsObject:@"home"]) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"suspend")]; });
             if ([args containsObject:@"cmd"]) { extern void rl_cmd_loop(void); static dispatch_once_t once; dispatch_once(&once, ^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ rl_cmd_loop(); }); }); }      // development: commands from the Mac (Cmd.m)

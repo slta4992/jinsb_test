@@ -9,6 +9,7 @@
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
 #include <objc/message.h>
+#include <dispatch/dispatch.h>
 
 extern void app_log(const char *line);
 @implementation TargetApp
@@ -18,14 +19,14 @@ extern void app_log(const char *line);
 #define ENGINE(n) \
     extern void ae##n##_inject_set_target(NSString *, NSString *, NSString *, int); extern int ae##n##_inject_bootstrap(void), ae##n##_inject_app_channel(void), ae##n##_rl_start(void), ae##n##_g_rl_ready, ae##n##_g_inj_armed; \
     extern void ae##n##_script_set_active(NSString *, BOOL); extern BOOL ae##n##_script_is_running(NSString *); extern NSString *ae##n##_script_eval(NSString *), *ae##n##_rl_hook_stats(void); extern dispatch_queue_t ae##n##_rl_tweak_queue(void); extern int ae##n##_inj_target_alive(void);
-ENGINE(1) ENGINE(2) ENGINE(3)
+ENGINE(1) ENGINE(2) ENGINE(3) ENGINE(4) ENGINE(5) ENGINE(6)
 typedef struct {
     void (*set_target)(NSString *, NSString *, NSString *, int); int (*bootstrap)(void), (*channel)(void), (*start)(void), *ready, *armed;
     void (*set_active)(NSString *, BOOL); BOOL (*is_running)(NSString *); NSString *(*eval)(NSString *), *(*stats)(void); int (*alive)(void);
     __unsafe_unretained NSString *bundle; int used;
 } engine;
 #define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, nil, 0 }
-static engine gE[] = { E(1), E(2), E(3) };
+static engine gE[] = { E(1), E(2), E(3), E(4), E(5), E(6) };
 enum { NE = sizeof gE / sizeof *gE };
 static engine *gNow; static BOOL gBusy;
 static engine *engine_of(NSString *bundle) { for (int i = 0; i < NE; i++) if (gE[i].bundle && *gE[i].ready && [gE[i].bundle isEqualToString:bundle] && gE[i].alive()) return &gE[i]; return NULL; }
@@ -101,16 +102,19 @@ static int is_arm64e(NSString *file) {      // apps from the App Store are arm64
 
 // ---------------- entering an app ----------------
 static void kernel_part(void) { int r = gNow->bootstrap(); app_log(r == 2 ? "[APPS] the app's threads are prepared" : "[APPS] the app could not be prepared"); }
-static NSString *enter(NSString *bundle) {
+// front: the app is brought on screen after the engine is in (the Inject row of the Apps tab).
+// Not front: the watcher at the bottom of this file - the app is running already, and nothing on screen changes.
+static NSString *enter(NSString *bundle, BOOL front) {
     if (!g_rl_ready) return T(@"Tap Inject on the Log tab first.");
     NSString *real = app_installed_bundle(bundle);          // a package may name a com. id for an app the phone calls net.
     if (!real) return T(@"This app is not installed."); bundle = real;
-    if (engine_of(bundle)) { open_app(bundle, NO); return nil; }
+    if (engine_of(bundle)) { if (front) open_app(bundle, NO); return nil; }
     engine *e = NULL; for (int i = 0; i < NE && !e; i++) if (!gE[i].used) e = &gE[i];
     if (!e) return T(@"This run of jinsb has entered as many apps as it can. Close jinsb, open it again and tap Inject.");
     TargetApp *a = nil; @try { a = describe([(id)rl_getClass("LSApplicationProxy") applicationProxyForIdentifier:bundle]); if (a) locations(a); } @catch (id x) { rl_log(@"[APPS] %@: %@", bundle, x); }
     if (!a.path.length || !a.container.length) return T(@"This app is not installed.");
     if (!pid_of(bundle)) {          // it has to run, asleep behind this app
+        if (!front) return T(@"The app is not running.");      // the watcher enters an app that is up, it never starts one
         rl_log(@"[APPS] starting %@ in the background", a.name); open_app(bundle, YES);
         for (int i = 0; i < 40 && !pid_of(bundle); i++) usleep(250000);
         if (!pid_of(bundle)) return T(@"The app could not be started. Open it once, come back and try again.");
@@ -126,15 +130,79 @@ static NSString *enter(NSString *bundle) {
     usleep(300000); kernel_run(kernel_part);
     if ((int)rl_c("kill", 2, (uint64_t)pid, (uint64_t)SIGCONT)) rl_log(@"[APPS] %@ could not be woken again: close it", a.name);
     if (!*e->armed) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
-    open_app(bundle, NO);           // its threads run again and one of them calls in
+    if (front) open_app(bundle, NO);        // its threads run again and one of them calls in. The watcher leaves the screen alone
+
     if (e->channel() || e->start()) return T(@"No connection to the app, see the Log tab. Close the app and try again.");
     rl_log(@"[APPS] === tweaks run in %@ ===", a.name); return nil;
 }
-void app_inject(NSString *bundle, void (^done)(NSString *)) {
+static void inject_mode(NSString *bundle, BOOL front, void (^done)(NSString *)) {
     if (gBusy) { if (done) done(T(@"Another app is being entered right now.")); return; } gBusy = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
-        NSString *error = enter(bundle); if (error) rl_log(@"[APPS] %@: %@", bundle, error);
+        NSString *error = enter(bundle, front); if (error) rl_log(@"[APPS] %@: %@", bundle, error);
         dispatch_async(dispatch_get_main_queue(), ^{ gBusy = NO; if (done) done(error); }); } });
+}
+void app_inject(NSString *bundle, void (^done)(NSString *)) { inject_mode(bundle, YES, done); }
+
+// ---------------- entering an app again, by itself ----------------
+// A tweak lives in the app's own process: while the app is closed there is no process and nothing of the tweak runs.
+// What jinsb can do is not miss the next time the app runs - iOS wakes it for pushes, and the user opens it. An app
+// with "Keep loaded" on is entered again one or two seconds after its process appears, in the background, and the
+// screen is left alone. Nothing is written to disk for this, and the switch off stops the checks for that app.
+static NSString *const kAutoKey = @"auto";
+static NSMutableDictionary<NSString *, NSNumber *> *gAutoPid;        // bundle -> the process it was last looked at with
+static NSMutableDictionary<NSString *, NSDate *> *gAutoNext;         // bundle -> not before this time (after a failure)
+static NSArray<NSString *> *gAutoList; static NSTimeInterval gAutoListAt;
+static dispatch_source_t gAutoTimer;
+
+int app_slots_all(void) { return NE; }
+int app_slots_free(void) { int n = 0; for (int i = 0; i < NE; i++) if (!gE[i].used) n++; return n; }
+
+BOOL app_auto_get(NSString *bundle) {
+    NSString *real = app_installed_bundle(bundle) ?: bundle; if (!real.length) return NO;
+    id v = prefs_get(real, kAutoKey); return [v respondsToSelector:@selector(boolValue)] && [v boolValue];
+}
+void app_auto_set(NSString *bundle, BOOL on) {
+    NSString *real = app_installed_bundle(bundle) ?: bundle; if (!real.length) return;
+    prefs_set(real, kAutoKey, on ? @YES : nil); gAutoList = nil;
+    rl_log(@"[APPS] %@: entered again by itself %s", real, on ? "on" : "off");
+}
+// The list of such apps is asked for every 30 s, not every check: listing the installed apps walks all of them.
+static NSArray<NSString *> *auto_apps(void) {
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    if (!gAutoList || now - gAutoListAt > 30) { NSMutableArray *a = [NSMutableArray array];
+        for (TargetApp *t in app_list()) if (app_auto_get(t.bundle)) [a addObject:t.bundle];
+        gAutoList = a; gAutoListAt = now; }
+    return gAutoList;
+}
+static void auto_check(void) {
+    if (!g_rl_ready || gBusy) return;
+    for (NSString *bundle in auto_apps()) { @autoreleasepool {
+        NSString *real = app_installed_bundle(bundle) ?: bundle; if (!real.length) continue;
+        if (app_is_running_tweaks(real)) { [gAutoPid removeObjectForKey:real]; [gAutoNext removeObjectForKey:real]; continue; }
+        int pid = pid_of(real); NSNumber *seen = gAutoPid[real];
+        if (pid) gAutoPid[real] = @(pid); else { [gAutoPid removeObjectForKey:real]; [gAutoNext removeObjectForKey:real]; continue; }
+        if (seen && seen.intValue == pid) continue;              // the process that was already looked at
+        NSDate *until = gAutoNext[real]; if (until && [until timeIntervalSinceNow] > 0) continue;
+        if (!app_slots_free()) { rl_log(@"[APPS] %@ started (%@), but this run of jinsb has no engine left: close jinsb, open it again and it picks up from there", real, bundle);
+            gAutoNext[real] = [NSDate dateWithTimeIntervalSinceNow:900]; continue; }
+        rl_log(@"[APPS] %@ is running (pid %d): entering it again without opening it", real, pid);
+        inject_mode(real, NO, ^(NSString *error) {
+            if (error) { gAutoNext[real] = [NSDate dateWithTimeIntervalSinceNow:120];
+                rl_log(@"[APPS] %@ could not be entered again: %@", real, error); return; }
+            rl_log(@"[APPS] %@: the tweaks are back, nothing was opened", real);
+            rl_hold_process(pid);                        // iOS keeps it longer in the background: a closed app keeps its tweaks
+        });
+    } }
+}
+void app_auto_start(void) {
+    static dispatch_once_t once; dispatch_once(&once, ^{
+        gAutoPid = [NSMutableDictionary dictionary]; gAutoNext = [NSMutableDictionary dictionary];
+        gAutoTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+        dispatch_source_set_timer(gAutoTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), (int64_t)(2 * NSEC_PER_SEC), (uint64_t)(1 * NSEC_PER_SEC));
+        dispatch_source_set_event_handler(gAutoTimer, ^{ @autoreleasepool { auto_check(); } });
+        dispatch_resume(gAutoTimer);
+        rl_log(@"[APPS] watching the apps set to come back by themselves (every 2 s)");
+    });
 }
 
 // ---------------- the tweaks ----------------

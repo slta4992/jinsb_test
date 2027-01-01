@@ -107,6 +107,7 @@
 #define rl_generic_hook ae3_rl_generic_hook
 #define rl_getClass ae3_rl_getClass
 #define rl_guard ae3_rl_guard
+#define rl_hold_process ae3_rl_hold_process
 #define rl_hook_filter ae3_rl_hook_filter
 #define rl_hook_generic ae3_rl_hook_generic
 #define rl_hook_orig ae3_rl_hook_orig
