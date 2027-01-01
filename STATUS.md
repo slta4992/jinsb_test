@@ -644,3 +644,55 @@ no save row).
 `sultan`, one package `Watusi 3.0`; the served package's sha256 equals the declared hash; the script inside carries
 `const VERSION = "3.0"`, `sendDeliveryReceiptsForMessageStanzas:`, `sendPlayedReceiptsForMessages:`,
 `hasMethod(`, and none of the five save gates.
+
+## 2027-01-02 - Watusi 3.1: the two label switches and the forward gate, read out of the app's own class lists
+
+3.1 keeps every choice of 3.0 (same thirteen confirmed entries, same persistence: **Keep loaded /
+*Stay without jinsb***, no manual Inject anywhere, same ❌ badge bound to the message state and to
+`prepareForReuse`) and adds three switches that were not possible to add honestly before, because their class
+had to be known rather than guessed.
+
+**How the classes were settled this time.** The earlier rounds took class+selector from the reference tweak and let
+the phone's log say which ones were real. For 3.1 the **WhatsApp 26.47.74 binary itself** was read: the ObjC
+metadata (`__objc_classlist`, `__objc_catlist`, the relative method lists, the chained fixups) was parsed out of
+`Payload/WhatsApp.app/WhatsApp` in the user's own IPA, and every selector below was looked up in that table. So the
+owner class is a fact from the build, not a memory:
+
+| switch | owner (from the binary) | selector | answer when on |
+|---|---|---|---|
+| `hide_forwarded` | `WATextMessageSliceModelSnapshot` | `-isForward` | NO |
+| `hide_forwarded` | `WATextMessageSliceModelSnapshot` | `-isFrequentlyForwarded` | NO |
+| `hide_edited` | `WATextMessageSliceModelSnapshot` | `-isEdited` | NO |
+| `unlimited_forward` | `WAMessagePresenterHelper` (category) | `-areMessagesWithinForwardLimit:` | YES |
+| `unlimited_forward` | `WAMessagePresenterHelper` (category) | `-forwardLimit` | 1000 |
+
+The three label flags live on the snapshot the text bubble is drawn from, so answering NO stops the word and
+leaves the message, its body and its receipts alone. `isForwarded`/`isEdited` on `WAMessage` were **not** used:
+the parse showed `isForwarded` belongs to `WAItemViewEvent`, not to `WAMessage`, so a hook there would have been a
+switch with nothing behind it. That is exactly the shape this project refuses to ship.
+
+**Rejected on the same evidence** (asked in the same round, not shipped): `canMediaBeSaved:` and the other four
+viewer save gates are absent from 26.47 (3.0 removed them and this round confirms it); `maxForwardContacts` is a
+Watusi-internal constant, not a WhatsApp method; the group member message count still has no counting API in this
+build; a ✅ "viewed" mark for disappearing messages still has no flag in the app.
+
+**Checked here:** `node tools/test_watusi_script.js` -> **128 checks** (was 118). New: the three label switches
+answer NO without reaching the app and pass through when off; the forward gate answers YES and the limit answers
+1000, both pass-through when off; a build without those two classes names all five selectors in
+`not in this build: …` and does not report the switches as installed. `check_catalog` PASS ·
+`test_check_catalog` 22/22. Settings: **18 rows** (master + 17 features, three sections, no diagnostics row,
+no save row).
+
+**Live and verified (fetched, not assumed):** `https://slta4992.github.io/jinsb_test/repo.json` -> 200, name
+`sultan`, one package `Watusi 3.1`; the served package's sha256
+`4e070006a036fb3c7247952a25f1134b644f6355f758e67e8b48e612857019e1` equals the declared hash; the script inside
+it says `const VERSION = "3.1"` and carries `isFrequentlyForwarded`, `areMessagesWithinForwardLimit:` and
+`-forwardLimit`. Commit `35f1a50`.
+
+`sultan.web.slta4992.live` still has no DNS record (checked again this round: no NS, no A), so the address that
+works stays the Pages one. One line changes here the moment the domain answers.
+
+**Not run on a device from here** — no iPhone in this workspace. The lines to read after the update:
+`Watusi 3.1: Ready - N of M hooks installed`, `Watusi 3.1: hide_forwarded <- …`,
+`Watusi 3.1: unlimited_forward <- …`, and the badge line
+`Watusi 3.1: badge - HH:MM:SS revoked <id>: N cell(s) […], M marked`.
