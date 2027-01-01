@@ -306,3 +306,5 @@ jinsb starts a fresh run.
 (189 names), brace/token check of the changed files. Not compiled here (no Xcode): the CI build is the compile, and
 the on-device confirmation is the log line `[APPS] watching the apps set to come back by themselves` plus
 `[APPS] <app> is running (pid N): entering it again without opening it`.
+
+**Built:** CI run `53078548508` (macos-latest, Xcode 26.6) -> `jinsb.ipa`, Mach-O **arm64e**, version 2.2, sha256 `bb0c85589bb2e37b3d8b53fb83e1d0fa6cdfbeccbeaeed869b1819f638587002`; the strings of the binary carry `Keep loaded` and `[APPS] %@ is running (pid %@): entering it again without opening it`.
