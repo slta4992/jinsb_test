@@ -238,3 +238,42 @@ receipt is dropped while a view-once receipt still goes out, a revoke is answere
 2.2, sha256 `7bb19b25...d94d`, checked on the live server (repo.json entry, package sha256, and the hook names
 present in the served script). Not run on a device from here: the on-device confirmation is the log line
 `Watusi: Ready - N of 19 hooks installed`.
+
+## 2027-01-01 - Watusi 2.3: real names, and the log says which of them this build has
+
+**What the device log proved about 2.1.** The settings scan finally ran (`keys read: 565`) and matched exactly
+three keys: `ReadReceiptsOff`, `RemotePrototypingEnabled`, `ActivePrototypingEnabled`. Nothing changed in the
+app. Two of those three are WhatsApp's internal *prototyping* switches - turning them on is not privacy, it is
+handing the app a different mode - and none of them is what the app reads when a receipt is sent. The settings
+layer is gone from the script entirely, not patched.
+
+**What 2.3 hooks, and where the names come from.** Every class and selector is copied from a working, current
+WhatsApp tweak (`timurabi3/watusi-macos`, 2026: `src/WTPrivacyHooks.m`, `src/WTAntiRevokeHooks.m`) - read
+before writing, with the type encodings, and re-checked here with `grep` of that source. 21 entries:
+
+| switch | class | selector |
+|---|---|---|
+| read receipts | `XMPPConnectionMain` / `XMPPConnection` | `sendReadReceiptsForMessagesIfNeeded:` + `:peripheralDeviceOrigin:` |
+| read receipts (gates) | `+XMPPConnectionMain` | `shouldSendReadReceiptForMessage:userContext:`, `shouldSendNonSelfReadReceiptForMessage:userContext:` answered NO |
+| read receipts (chat) | `WAChatManager` | `sendReadReceiptsForMessagesBeforeAndIncludingMessage:inChatSession:isMarkedByUser:`; `markChatSessions:read:sendReadReceipts:error:` with the flag forced to NO (the chat is still marked read) |
+| status views | `WAStatusXMPPService`, `WAStatusViewerViewController`, `XMPPConnectionMain` | `sendReadReceiptsForStatuses:`, `resendPendingReadReceiptsWithMinDate:limit:`, `markCurrentStatusAsViewed`, `sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:` (status half only) |
+| last seen | `XMPPPresenceControllerMain` | `reallySendPresenceWithNickname:presence:` |
+| typing | `XMPPPresenceControllerMain`, `WAChatManager` | `reportChatState:forJID:needsChatStateUpdate:isMetaAIMentioned:mentionedAgentJID:`, `changeOutgoingChatState:forJID:` / `:forChatJID:` (states 1 and 2 only) |
+| deleted messages | `WAChatStorage`, `WAStatusRevokeManager` | `revokeIncomingMessage:triggeredByMessageWithID:onDate:outOfOrder:revokedByAdminUserJID:deferAction:`, `revokeIncomingStatus:senderJID:` |
+| voice played | `XMPPConnectionMain`, `+WAPTTPlaybackControllerV2` | `sendPlayedReceiptsForMessages:`, `sendPlayedReceiptIfNeededForMessage:userContext:` |
+
+Dropped from the plan on purpose: `sendPresence` / `sendPresenceWithNickname:` (dropping the whole presence
+announcement can stop messages arriving - only `reallySendPresenceWithNickname:presence:` is touched), and the
+plain `sendViewReceiptsForMessagesIfNeeded:` (a view-once receipt must still go out).
+
+**The log is the evidence.** `Watusi 2.3: Ready - N of 21 hooks installed` and then one line per switch naming
+the class+selector that actually took, plus `not in this build: ...` for every name this build does not have.
+
+**Checked.** `tools/test_watusi_script.js` 29 checks (install count, each switch drops its call, off restores,
+per-switch isolation, the two receipt gates answer NO, `markChatSessions` keeps `read` and forces the receipt
+flag, revoke never reaches the chat, a build missing a class still installs the rest, a build with none of the
+names installs nothing and says so). `check_catalog` PASS, `test_check_catalog` 22/22.
+
+**Deployed:** `build_source` rebuilt (16 packages) -> `https://jinsbwatusi.web.zaka1.live`, `org.jinsb.watusi`
+2.3, sha256 `eff18a42...bccc`, checked on the live server (repo.json says 2.3, the served package hashes to that
+value, and the new names are inside the served script). Not run on a device from here.
