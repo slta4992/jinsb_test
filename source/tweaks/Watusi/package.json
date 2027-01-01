@@ -1,10 +1,10 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "2.9",
+  "version": "3.0",
   "author": "sultan",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again and can be saved, status ads hidden, incoming calls blocked, and the contact's about in a bar on the chat screen. Each feature is its own switch and is a plain pass-through when it is off.",
+  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, and the contact's about in a bar on the chat screen. Each feature is its own switch and is a plain pass-through when it is off. 3.0 ships only what was confirmed in the device log: the save entry and the four alternate names are gone.",
   "prefs": [
     {
       "key": "enabled",
@@ -16,6 +16,20 @@
     {
       "key": "no_read_receipts",
       "title": "لا يوصل للطرف الثاني إنك قريت (ما تنرسل علامة القراءة)",
+      "kind": "switch",
+      "default": true,
+      "group": "الخصوصية والمحادثات"
+    },
+    {
+      "key": "no_delivery_receipts",
+      "title": "لا يوصل للطرف الثاني إن رسالتك وصلت (ما تنرسل علامة الوصول ✓✓)",
+      "kind": "switch",
+      "default": true,
+      "group": "الخصوصية والمحادثات"
+    },
+    {
+      "key": "no_played_receipts",
+      "title": "لا يوصل إنك سمعت الرسالة الصوتية (ما تنرسل علامة الاستماع)",
       "kind": "switch",
       "default": true,
       "group": "الخصوصية والمحادثات"
@@ -72,13 +86,6 @@
     {
       "key": "view_once_reopen",
       "title": "تعليم كمفتوحة بنفسي (افتح وسائط العرض لمرة واحدة مرارًا وتكرارًا)",
-      "kind": "switch",
-      "default": true,
-      "group": "الوسائط والعرض لمرة واحدة"
-    },
-    {
-      "key": "view_once_save",
-      "title": "زر الحفظ في العارض (يضيف زر حفظ أسفل عارض وسائط العرض لمرة واحدة)",
       "kind": "switch",
       "default": true,
       "group": "الوسائط والعرض لمرة واحدة"

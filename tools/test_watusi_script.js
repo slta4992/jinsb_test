@@ -23,8 +23,10 @@ const BUILD = {
   "XMPPConnectionMain": [
     "sendReadReceiptsForMessagesIfNeeded:",
     "sendReadReceiptsForMessagesIfNeeded:peripheralDeviceOrigin:",
-    "sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:"
+    "sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:",
+    "sendPlayedReceiptsForMessages:"
   ],
+  "WAOutgoingAckHandler": ["sendDeliveryReceiptsForMessageStanzas:"],
   "XMPPConnection": ["sendReadReceiptsForMessagesIfNeeded:"],
   "+XMPPConnectionMain": [
     "shouldSendReadReceiptForMessage:userContext:",
@@ -39,9 +41,6 @@ const BUILD = {
   "WAStatusXMPPService": ["sendReadReceiptsForStatuses:", "resendPendingReadReceiptsWithMinDate:limit:"],
   "WAStatusViewerViewController": [
     "markCurrentStatusAsViewed",
-    "canSaveStatusMedia",
-    "canSaveCurrentStatus",
-    "shouldShowSaveButton",
     "initWithStatus:initialStatusInfo:statusInfoItems:chainedStatusInfoItems:autoAdvanceChatSession:fromOrigin:originIndex:disableAds:shownFromStatusDetailScreen:userContext:",
     "initWithStatus:initialStatusInfo:statusInfoItems:chainedStatusInfoItems:prebuiltSections:autoAdvanceChatSession:fromOrigin:originIndex:disableAds:shownFromStatusDetailScreen:behaviorConfig:userContext:"
   ],
@@ -54,11 +53,9 @@ const BUILD = {
     "deleteExpiredEphemeralMessages:forcedUIRefresh:completion:",
     "deleteExpiredEphemeralMessageInBackgroundWithMessageID:",
     "clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:",
-    "deleteExpiredEphemeralMessages:completion:",
-    "deleteExpiredViewOnceContent:completion:",
-    "deleteExpiredViewOnceContent:"
+    "deleteExpiredViewOnceContent:completion:"
   ],
-  "WAEphemeralMessagesController": ["scheduleRemoveExpiredMessagesTask", "removeExpiredMessages", "deleteExpiredMessages"],
+  "WAEphemeralMessagesController": ["scheduleRemoveExpiredMessagesTask"],
   "WAStatusRevokeManager": ["revokeIncomingStatus:senderJID:"],
   "WADecryptedMessagePayloadMessageProcessorRevoke": [
     "revokeIncomingWAStatusMessage:senderJID:isFromMe:userContext:",
@@ -79,21 +76,19 @@ const BUILD = {
   "WAMessage": [
     "markViewOnceMessageExpiredIfPossible",
     "setViewOnceMessageExpirationDate:postUpdateNotification:",
-    "clearViewOnceContent",
     "shouldExpireViewOnceContent",
     "isViewOnceExpired",
     "isPastViewOnceWindow",
     "isViewOnceOpened",
     "canOpenViewOnceMessages"
   ],
-  "WAMediaBrowserViewController": ["canMediaBeSaved:", "isMediaActionSaveEnabled"],
   "WACallManager": [
     "reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:totalGroupParticipantCount:callID:groupJID:isVideo:isGroupCall:isCallLinkCall:isCAPICall:isParticipantCoexUser:forceToReport:isVoiceChat:"
   ]
 };
 
 const BUILD_NAMES = Object.keys(BUILD).reduce((n, c) => n + BUILD[c].length, 0);
-const CONSTANTS = 14;                      // the ALWAYS table of the script (4 hd + 5 view once + 5 save gates)
+const CONSTANTS = 9;                       // the ALWAYS table of the script (4 hd + 5 view once; the 5 save gates are gone)
 const HOOK_COUNT = BUILD_NAMES - CONSTANTS;
 
 // A minimal UIView / UILabel, so the badge path can be followed without UIKit.
@@ -167,10 +162,10 @@ function fakeCell(ids, opts) {
 
 function run(build) {
   const prefs = {
-    enabled: true, no_read_receipts: true, no_status_view: true, no_presence: true, no_typing: true,
+    enabled: true, no_read_receipts: true, no_delivery_receipts: true, no_played_receipts: true,
+    no_status_view: true, no_presence: true, no_typing: true,
     anti_revoke: true, trash_mark: true, keep_ephemeral: true, hd_always: true,
-    view_once_reopen: true, view_once_save: true, hide_status_ads: true, block_calls: true,
-    chatbar_status: true
+    view_once_reopen: true, hide_status_ads: true, block_calls: true, chatbar_status: true
   };
   const state = { hooks: [], consts: [], logs: [], switchFn: null, prefsFn: null, missing: [], cells: [], timers: [], afters: [] };
   const registry = build || BUILD;
@@ -188,7 +183,15 @@ function run(build) {
     if (name === "WAMessageContainerView" || name === "WAMessageContainerHostingView") {
       return state.bubbles === false ? null : { __class: name };
     }
-    if (registry[name]) return { __class: name };
+    const inst = registry[name] || [];
+    const meta = registry["+" + name] || [];
+    if (registry[name] || registry["+" + name]) {
+      return {
+        __class: name,
+        instancesRespondToSelector_: (sel) => inst.indexOf(sel) >= 0,
+        respondsToSelector_: (sel) => meta.indexOf(sel) >= 0
+      };
+    }
     return null;
   }
 
@@ -256,10 +259,30 @@ function check(name, ok, detail) {
   check("nothing is reported missing on a full build", state.logs.every((l) => l.indexOf("not in this build") < 0), state.logs.join(" / "));
   check("the constants went in too", state.consts.length > 0, String(state.consts.length));
   check("every switch of the settings page is wired to at least one hook or constant",
-        ["no_read_receipts", "no_status_view", "no_presence", "no_typing", "anti_revoke", "trash_mark", "keep_ephemeral",
-         "hd_always", "view_once_reopen", "view_once_save", "hide_status_ads", "block_calls", "chatbar_status"]
+        ["no_read_receipts", "no_delivery_receipts", "no_played_receipts", "no_status_view", "no_presence", "no_typing",
+         "anti_revoke", "trash_mark", "keep_ephemeral",
+         "hd_always", "view_once_reopen", "hide_status_ads", "block_calls", "chatbar_status"]
           .every((f) => state.logs.some((l) => l.indexOf(f + " <- ") >= 0)),
         state.logs.filter((l) => l.indexOf(" <- ") >= 0).join(" / "));
+}
+
+// ---------------------------------------------------------------- 1b. the count is what the build answered
+// always() hands a block back even when the selector is not there, so the count has to ask the class first.
+{
+  const partial = Object.assign({}, BUILD);
+  partial.WAABProperties = BUILD.WAABProperties.filter((x) => x !== "image_max_edge");
+  const { state } = run(partial);
+  check("a selector the build does not have is not installed",
+        state.hooks.filter((h) => h.s === "image_max_edge").length === 0);
+  check("and it is not counted as installed either",
+        state.hooks.length === HOOK_COUNT - 1 &&
+        state.logs.some((l) => l.indexOf("Ready - " + (HOOK_COUNT + CONSTANTS - 1) + " of " + (HOOK_COUNT + CONSTANTS)) >= 0),
+        state.hooks.length + " hooks / " + state.logs.filter((l) => l.indexOf("Ready - ") >= 0).join(" / "));
+  check("it is named once in the log instead",
+        state.logs.some((l) => l.indexOf("not in this build") >= 0 && l.indexOf("image_max_edge") >= 0),
+        state.logs.join(" / "));
+  check("the switches that lost nothing still report their hooks",
+        state.logs.some((l) => l.indexOf("no_read_receipts <- ") >= 0));
 }
 
 // ---------------------------------------------------------------- 2. read receipts
@@ -271,6 +294,24 @@ function check(name, ok, detail) {
   state.switchFn(false);
   const off = callHook(h, [[{ msg: 1 }]]);
   check("read receipt is sent again when the entry is switched off", off.called === true);
+}
+
+// ---------------------------------------------------------------- 2b. delivery and played receipts (3.0)
+// Both names come from the reference tweak (Watusi 3, PRIVACY_HOOKS) and both are in this build of WhatsApp.
+{
+  const { state, prefs } = run();
+  const ack = hookOf(state, "WAOutgoingAckHandler", "sendDeliveryReceiptsForMessageStanzas:");
+  check("the «arrived» ack is not sent while its switch is on", callHook(ack, [[{ m: 1 }]]).called === false);
+  const played = hookOf(state, "XMPPConnectionMain", "sendPlayedReceiptsForMessages:");
+  check("the «listened to your voice note» ack is not sent while its switch is on",
+        callHook(played, [[{ m: 1 }]]).called === false);
+  prefs.no_delivery_receipts = false;
+  state.prefsFn();
+  check("with its own switch off the arrived ack goes out again", callHook(ack, [[{ m: 1 }]]).called === true);
+  check("the other one keeps working", callHook(played, [[{ m: 1 }]]).called === false);
+  prefs.no_played_receipts = false;
+  state.prefsFn();
+  check("and with its switch off the played ack goes out too", callHook(played, [[{ m: 1 }]]).called === true);
 }
 
 // ---------------------------------------------------------------- 3. per-switch pass-through
@@ -361,7 +402,7 @@ function check(name, ok, detail) {
 {
   const { state, prefs } = run();
   check("the install names which badge classes this build has",
-        state.logs.some((l) => /badge - \d\d:\d\d:\d\d cells here: WAMessageBubbleTableViewCell/.test(l)), state.logs.join(" / "));
+        state.logs.some((l) => /badge - \d\d:\d\d:\d\d cells here at \d\d:\d\d:\d\d: WAMessageBubbleTableViewCell/.test(l)), state.logs.join(" / "));
 
   const revoke = hookOf(state, "WAChatStorage", REVOKE);
   const cellOnScreen = fakeCell(["keep-1"], { from: true, bubble: [200, 10, 100, 40] });
@@ -403,6 +444,12 @@ function check(name, ok, detail) {
   const inbadge = incoming.content._subviews.filter((x) => x._tag !== 0)[0];
   check("the label sits beside the bubble (incoming: on the right)",
         !!inbadge && inbadge._frame[0] === 146 && inbadge._frame[1] === 21, inbadge && JSON.stringify(inbadge._frame));
+
+  state.cells = [incoming.cell];
+  state.timers[0].fn(); state.timers[0].fn(); state.timers[0].fn();
+  check("the last repaint of a revoke names the class, the time and how many are marked",
+        state.logs.some((l) => /badge - \d\d:\d\d:\d\d swept: \d+ cell\(s\) \[[^\]]*WAMessageBubbleTableViewCell[^\]]*\], \d+ marked/.test(l)),
+        state.logs.filter((l) => l.indexOf("swept:") >= 0).join(" / "));
 
   prefs.trash_mark = false;
   state.prefsFn();
@@ -503,20 +550,14 @@ function check(name, ok, detail) {
   check("the preview-clearing variant is not deleted either", callHook(clear, ["mid"]).called === false);
   const task = hookOf(state, "WAEphemeralMessagesController", "scheduleRemoveExpiredMessagesTask");
   check("the scheduled removal task does not run", callHook(task, []).called === false);
-  const alt = hookOf(state, "WAChatStorage", "deleteExpiredEphemeralMessages:completion:");
-  check("the batch under the other build's name is not deleted", alt && callHook(alt, [[{ m: 1 }], null]).called === false);
-  const altTask = hookOf(state, "WAEphemeralMessagesController", "removeExpiredMessages");
-  check("the plain removal is not run", altTask && callHook(altTask, []).called === false);
-  const altTask2 = hookOf(state, "WAEphemeralMessagesController", "deleteExpiredMessages");
-  check("the other removal name is not run either", altTask2 && callHook(altTask2, []).called === false);
-  const vo = hookOf(state, "WAChatStorage", "deleteExpiredViewOnceContent:");
-  check("the view-once content is not deleted by the one-argument call", vo && callHook(vo, [null]).called === false);
-  const clr = hookOf(state, "WAMessage", "clearViewOnceContent");
-  check("the message's own view-once content is not cleared", clr && callHook(clr, []).called === false);
+  check("no alternate-name hook is installed any more",
+        state.hooks.filter((h) => h.s === "deleteExpiredEphemeralMessages:completion:"
+          || h.s === "removeExpiredMessages" || h.s === "deleteExpiredMessages"
+          || h.s === "deleteExpiredViewOnceContent:" || h.s === "clearViewOnceContent").length === 0,
+        JSON.stringify(state.hooks.map((h) => h.s)));
   state.switchFn(false);
-  check("with the entry off the other names are passed through",
-        altTask && callHook(altTask, []).called === true);
   check("with the entry off the batch is deleted again", callHook(drop, [[{ m: 1 }], false, null]).called === true);
+  check("and the scheduled task runs again too", callHook(task, []).called === true);
 }
 
 // ---------------------------------------------------------------- 10. always HD
@@ -546,6 +587,8 @@ function check(name, ok, detail) {
 {
   const { state } = run();
   const vo = (s) => constOf(state, "WAMessage", s);
+  check("the alias hooks are gone (only the names this build has are touched)",
+        state.hooks.filter((h) => h.s === "clearViewOnceContent" || h.s === "deleteExpiredViewOnceContent:").length === 0);
   check("a view-once message does not expire", vo("shouldExpireViewOnceContent").value === false);
   check("it is not reported as expired", vo("isViewOnceExpired").value === false);
   check("its window is not over", vo("isPastViewOnceWindow").value === false);
@@ -561,19 +604,15 @@ function check(name, ok, detail) {
   check("with the entry off the build's own expiry is back", vo("isViewOnceExpired").on === false);
 }
 
-// ---------------------------------------------------------------- 12. save in the viewer
+// ---------------------------------------------------------------- 12. save: not shipped
 {
   const { state } = run();
-  const save = constOf(state, "WAMediaBrowserViewController", "canMediaBeSaved:");
-  check("the viewer is told the media may be saved", save && save.value === true && save.on === true, JSON.stringify(save));
-  const statusSave = constOf(state, "WAStatusViewerViewController", "canSaveStatusMedia");
-  check("the status viewer is told its media may be saved", statusSave && statusSave.value === true && statusSave.on === true,
-        JSON.stringify(statusSave));
-  const statusSave2 = constOf(state, "WAStatusViewerViewController", "shouldShowSaveButton");
-  check("the status save button is not hidden", statusSave2 && statusSave2.on === true, JSON.stringify(statusSave2));
-  state.switchFn(false);
-  check("with the entry off the build's own answer is back", save.on === false);
-  check("and the status viewer's own answer is back too", statusSave.on === false);
+  check("no save gate is hooked or replaced any more",
+        state.hooks.concat(state.consts).filter((x) => /canMediaBeSaved|isMediaActionSaveEnabled|canSaveStatusMedia|canSaveCurrentStatus|shouldShowSaveButton/.test(x.s)).length === 0,
+        JSON.stringify(state.hooks.concat(state.consts).map((x) => x.s)));
+  check("the install log says it once, in one line",
+        state.logs.filter((l) => l.indexOf("save - not shipped") >= 0).length === 1,
+        state.logs.filter((l) => l.indexOf("save") >= 0).join(" / "));
 }
 
 // ---------------------------------------------------------------- 13. status ads

@@ -5,6 +5,9 @@
 // selector and the shape of the call. The log says which of them this build of WhatsApp actually has, and names the
 // rest ("not in this build: ..."), so nothing is claimed to work without that line.
 //
+//   delivery receipts WAOutgoingAckHandler -sendDeliveryReceiptsForMessageStanzas:   (the "✓✓ arrived" ack; taken from
+//                                         Watusi 3's PRIVACY_HOOKS, and the selector is in this build of WhatsApp too)
+//   played receipts   XMPPConnectionMain  -sendPlayedReceiptsForMessages:           (the "I listened to your voice note")
 //   read receipts     XMPPConnectionMain  -sendReadReceiptsForMessagesIfNeeded: (+ the peripheralDeviceOrigin: variant)
 //                                         and the class gates +shouldSendReadReceiptForMessage:userContext: /
 //                                         +shouldSendNonSelfReadReceiptForMessage:userContext:
@@ -32,6 +35,8 @@
 //                                         -deleteExpiredEphemeralMessageInBackgroundWithMessageID:
 //                                         -clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:
 //                     WAEphemeralMessagesController -scheduleRemoveExpiredMessagesTask
+//                     (the four calls this build has. The three other names older builds used are not hooked any more:
+//                      they never answered here, so they were only noise in the log and in the count.)
 //   always HD         WAABProperties      -media_default_hd_upload_quality_enabled / -ignore_default_hd_upload_quality_on_low_storage
 //                                         -chat_media_quality_m2_jarvis_enabled / -image_max_edge / -image_max_kbytes
 //                     WAMediaEditorConfiguration -isHDQualitySelectionAvailable
@@ -40,7 +45,8 @@
 //                                         -isViewOnceOpened / -canOpenViewOnceMessages
 //                                         -markViewOnceMessageExpiredIfPossible / -setViewOnceMessageExpirationDate:postUpdateNotification:
 //                     WAChatStorage       -deleteExpiredViewOnceContent:completion:
-//   save in viewer    WAMediaBrowserViewController -canMediaBeSaved:
+//   (save in a viewer: not shipped - see the note under the ALWAYS table. The reference tweak does not open a gate,
+//    it adds a button of its own, and a script cannot give UIKit a target and an action.)
 //   status ads        WAStatusViewerViewController -initWithStatus:...:originIndex:disableAds:shownFromStatusDetailScreen:userContext:
 //                                         (and the variant with prebuiltSections:) - the disableAds flag is answered YES
 //   incoming calls    WACallManager       -reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:
@@ -55,7 +61,7 @@
 //     (always) goes back to the method the app shipped, so WhatsApp's own behaviour returns without a relaunch.
 //     Nothing is written to disk.
 
-const VERSION = "2.9";
+const VERSION = "3.0";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
@@ -96,6 +102,8 @@ function flag(key, fallback) {
 // must not ask the app for its settings while it is there.
 const live = {
   no_read_receipts: false,
+  no_delivery_receipts: false,
+  no_played_receipts: false,
   no_status_view: false,
   no_presence: false,
   no_typing: false,
@@ -104,7 +112,6 @@ const live = {
   keep_ephemeral: false,
   hd_always: false,
   view_once_reopen: false,
-  view_once_save: false,
   hide_status_ads: false,
   block_calls: false,
   chatbar_status: false
@@ -112,6 +119,8 @@ const live = {
 
 function loadFlags() {
   live.no_read_receipts = flag("no_read_receipts", true);
+  live.no_delivery_receipts = flag("no_delivery_receipts", true);
+  live.no_played_receipts = flag("no_played_receipts", true);
   live.no_status_view = flag("no_status_view", true);
   live.no_presence = flag("no_presence", true);
   live.no_typing = flag("no_typing", true);
@@ -120,7 +129,6 @@ function loadFlags() {
   live.keep_ephemeral = flag("keep_ephemeral", true);
   live.hd_always = flag("hd_always", true);
   live.view_once_reopen = flag("view_once_reopen", true);
-  live.view_once_save = flag("view_once_save", true);
   live.hide_status_ads = flag("hide_status_ads", true);
   live.block_calls = flag("block_calls", true);
   live.chatbar_status = flag("chatbar_status", true);
@@ -499,7 +507,11 @@ function repaintSoon() {
 function badgeSweep() {
   if (!live.trash_mark || sweepLeft <= 0) return;
   sweepLeft--;
-  repaintCells();
+  const r = repaintCells();
+  // the last repaint of a revoke says what it saw: the real cell classes, how many are on screen, how many carry the
+  // mark. A revoke that lands on a cell the app built later is what this line is for.
+  if (sweepLeft === 0) say("swept: " + r[0] + " cell(s) [" + r[2] + "], " + r[1] + " marked");
+  return r;
 }
 
 // Which of the classes the badge reads are in this build of WhatsApp - one line, so the next log says it.
@@ -511,7 +523,7 @@ function badgeProbe() {
     try { k = cls(names[i]); } catch (e) { k = null; }
     (k ? have : miss).push(names[i]);
   }
-  return "cells here: " + (have.join(", ") || "none")
+  return "cells here at " + clock() + ": " + (have.join(", ") || "none")
     + (miss.length ? "; missing: " + miss.join(", ") : "")
     + "; state read from the message itself (isRevoked / isDeleted / revokedDate) then its id, then the deleted text";
 }
@@ -724,6 +736,10 @@ const PLAN = [
   { f: "no_read_receipts", c: "WAChatManager", s: "sendReadReceiptsForMessagesBeforeAndIncludingMessage:inChatSession:isMarkedByUser:", k: "drop" },
   { f: "no_read_receipts", c: "WAChatManager", s: "markChatSessions:read:sendReadReceipts:error:", k: "markread" },
 
+  // delivery / played receipts (added in 3.0 from the reference tweak; both selectors are in this build)
+  { f: "no_delivery_receipts", c: "WAOutgoingAckHandler", s: "sendDeliveryReceiptsForMessageStanzas:", k: "drop" },
+  { f: "no_played_receipts", c: "XMPPConnectionMain", s: "sendPlayedReceiptsForMessages:", k: "drop" },
+
   // status views
   { f: "no_status_view", c: "WAStatusXMPPService", s: "sendReadReceiptsForStatuses:", k: "drop" },
   { f: "no_status_view", c: "WAStatusXMPPService", s: "resendPendingReadReceiptsWithMinDate:limit:", k: "drop" },
@@ -753,11 +769,6 @@ const PLAN = [
   { f: "keep_ephemeral", c: "WAChatStorage", s: "deleteExpiredEphemeralMessageInBackgroundWithMessageID:", k: "drop" },
   { f: "keep_ephemeral", c: "WAChatStorage", s: "clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:", k: "drop" },
   { f: "keep_ephemeral", c: "WAEphemeralMessagesController", s: "scheduleRemoveExpiredMessagesTask", k: "drop" },
-  // the same removal under the names other builds of this app use: a build that has one of them keeps that message
-  // instead of only the three calls above. A name that is not there is named once in the log and skipped.
-  { f: "keep_ephemeral", c: "WAChatStorage", s: "deleteExpiredEphemeralMessages:completion:", k: "drop" },
-  { f: "keep_ephemeral", c: "WAEphemeralMessagesController", s: "removeExpiredMessages", k: "drop" },
-  { f: "keep_ephemeral", c: "WAEphemeralMessagesController", s: "deleteExpiredMessages", k: "drop" },
 
   // always HD: the sizes the picker and the transcoder ask for
   { f: "hd_always", c: "WAMultiSendMediaItemQuality", s: "imageMaximumEdge", k: "num", v: 16384 },
@@ -768,8 +779,6 @@ const PLAN = [
   { f: "view_once_reopen", c: "WAMessage", s: "markViewOnceMessageExpiredIfPossible", k: "drop" },
   { f: "view_once_reopen", c: "WAMessage", s: "setViewOnceMessageExpirationDate:postUpdateNotification:", k: "drop" },
   { f: "view_once_reopen", c: "WAChatStorage", s: "deleteExpiredViewOnceContent:completion:", k: "drop" },
-  { f: "view_once_reopen", c: "WAChatStorage", s: "deleteExpiredViewOnceContent:", k: "drop" },
-  { f: "view_once_reopen", c: "WAMessage", s: "clearViewOnceContent", k: "drop" },
 
   // status ads: the viewer is built with disableAds = YES
   { f: "hide_status_ads", c: "WAStatusViewerViewController", s: "initWithStatus:initialStatusInfo:statusInfoItems:chainedStatusInfoItems:autoAdvanceChatSession:fromOrigin:originIndex:disableAds:shownFromStatusDetailScreen:userContext:", k: "argyes", i: 7 },
@@ -798,17 +807,33 @@ const ALWAYS = [
   { f: "view_once_reopen", c: "WAMessage", s: "isViewOnceOpened", v: false },
   { f: "view_once_reopen", c: "WAMessage", s: "canOpenViewOnceMessages", v: true },
 
-  // The save entry in the viewer. WhatsApp decides whether to offer it by asking the viewer itself; the switch answers
-  // that question YES for the media browser (view-once) and for the status viewer, so the app's own "Save" is there in
-  // both instead of a drawn button this layer could not wire to anything (a UIControl needs a target and an action, and
-  // a script has no way to hand UIKit a method of its own). A name the build does not have shows up in the log as
-  // "not in this build" and costs nothing.
-  { f: "view_once_save", c: "WAMediaBrowserViewController", s: "canMediaBeSaved:", v: true },
-  { f: "view_once_save", c: "WAMediaBrowserViewController", s: "isMediaActionSaveEnabled", v: true },
-  { f: "view_once_save", c: "WAStatusViewerViewController", s: "canSaveStatusMedia", v: true },
-  { f: "view_once_save", c: "WAStatusViewerViewController", s: "canSaveCurrentStatus", v: true },
-  { f: "view_once_save", c: "WAStatusViewerViewController", s: "shouldShowSaveButton", v: true }
+  // Save: not in this table any more. WhatsApp 26.47 does not answer any of the five gates this entry used to answer
+  // (canMediaBeSaved: / isMediaActionSaveEnabled / canSaveStatusMedia / canSaveCurrentStatus / shouldShowSaveButton -
+  // the device log named every one of them "does not exist"), and the reference tweak does not open a gate either: it
+  // adds a save button of its own (viewOnceToolbarItemsControllerForController: + its own tap handler). A script cannot
+  // hand UIKit a target and an action, so a drawn button would be a picture that does nothing. A switch with nothing
+  // behind it is exactly what this project does not ship - so the entry is gone and the install log says one line.
+  // (The status viewer's own save button is a separate question: on the builds that have it, it is the app's, not ours.)
 ];
+
+// ---------------- what this build really has ----------------
+// hook() already answers NO for a method that is not there, but always() does not: the runtime hands a block back
+// even when fixed_make() found nothing, so the old count treated a missing constant as installed. The class is
+// asked first (instancesRespondToSelector: / respondsToSelector: for a "+" class method) and that answer is what the
+// count uses. A build that has the method under a parent class still answers YES - it is the same method.
+function realClass(cname) {
+  try { return cls(cname.replace(/^[+-]/, "")) || null; } catch (e) { return null; }
+}
+
+function hasMethod(cname, sname) {
+  const meta = cname.charAt(0) === "+";
+  const k = realClass(cname);
+  if (!k) return false;
+  let yes = null;
+  try { yes = meta ? k.respondsToSelector_(sname) : k.instancesRespondToSelector_(sname); } catch (e) { yes = null; }
+  if (yes === null || yes === undefined) return false;
+  return yes === true || Number(yes) === 1;
+}
 
 // ---------------- install ----------------
 let installed = 0;                      // hooks + constants the app really took
@@ -838,6 +863,7 @@ function apply() {
 
   for (let i = 0; i < ALWAYS.length; i++) {
     const a = ALWAYS[i];
+    if (!hasMethod(a.c, a.s)) { missing.push(a.c + " " + a.s); continue; }
     let set = null;
     try { set = always(a.c, a.s, a.v); } catch (e) { set = null; }
     if (typeof set === "function") {
@@ -851,6 +877,7 @@ function apply() {
 
   for (let i = 0; i < PLAN.length; i++) {
     const p = PLAN[i];
+    if (!hasMethod(p.c, p.s)) { missing.push(p.c + " " + p.s); continue; }
     let ok = false;
     try { ok = !!hook(p.c, p.s, body(p)); } catch (e) { log(LABEL + ": " + p.c + " " + p.s + ": " + e); }
     if (ok) {
@@ -866,7 +893,9 @@ function apply() {
   try { every(0.6, badgeSweep); } catch (e) { }
   say(badgeProbe());
   applyConstants();
-  log(LABEL + " " + VERSION + ": Ready - " + took + " of " + (PLAN.length + ALWAYS.length) + " hooks installed; " + summary());
+  log(LABEL + " " + VERSION + ": Ready - " + took + " of " + (PLAN.length + ALWAYS.length) + " hooks installed (each one asked the class first); " + summary());
+  log(LABEL + " " + VERSION + ": save - not shipped: this build answers none of the five viewer save gates, and the "
+    + "reference tweak adds its own button (needs a target and an action a script cannot give). Nothing drawn, nothing faked.");
   for (const f in perFeature) log(LABEL + " " + VERSION + ": " + f + " <- " + perFeature[f].join(" | "));
   if (missing.length) log(LABEL + " " + VERSION + ": not in this build: " + missing.join(" | "));
 }

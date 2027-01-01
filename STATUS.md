@@ -597,3 +597,48 @@ same 14 rows (master + 13 features, three sections, no diagnostics row). Commit 
 `Watusi 2.9: badge - HH:MM:SS cells here: …`, `Watusi 2.9: badge - HH:MM:SS revoked <id>: N cell(s) […], M marked`,
 and, for the host, `[INJ] jinsb opened: entering SpringBoard by itself (no tap)` followed by the usual
 `[APPS] … is running (pid N): entering it again without opening it`.
+
+## 2027-01-02 - Watusi 3.0: only what the build answered, and two switches that came from the reference
+
+The spec for this round was a keep/remove list, not a new feature list: keep the thirteen entries the device log
+confirmed, drop everything that was in the plan but never in this build of WhatsApp, and do not ask for a tap.
+
+1. **The dead weight is gone.** Five save gates (`canMediaBeSaved:`, `isMediaActionSaveEnabled`,
+   `canSaveStatusMedia`, `canSaveCurrentStatus`, `shouldShowSaveButton`) and five alternate names (the three
+   disappearing-message spellings and the two view-once ones) were in the plan, answered *does not exist* on the
+   phone, and stayed in the count because `always()` hands a block back even when `fixed_make()` found nothing.
+   The save entry is removed from the settings page, the ten dead hooks are removed from the plan, and the install
+   log says it in one line (`save - not shipped: … this build answers none of the five viewer save gates, and the
+   reference tweak adds its own button (needs a target and an action a script cannot give)`). Nothing drawn,
+   nothing faked. `WAMediaBrowserToolbar -w_didTapSaveViewOnceMediaButton` in the reference is the evidence: Watusi
+   does not open a gate, it adds a button of its own.
+2. **The count is the class's own answer now.** `hasMethod()` asks
+   `-instancesRespondToSelector:` (or `+respondsToSelector:` for a `+Class` entry) before every entry, so a
+   constant that is not in the build is neither installed nor counted, and it lands in
+   `not in this build: …` like the hooks already did.
+3. **Two switches added, both from the reference and both verified in this build.** The reference dylib
+   (`Watusi.dylib` inside `WhatsApp_25.2.82_…ipa`) hooks `WAOutgoingAckHandler -sendDeliveryReceiptsForMessageStanzas:`
+   and `XMPPConnectionMain -sendPlayedReceiptsForMessages:`; both selectors are in the user's own
+   `WhatsApp 26.47.74` binary (checked with `strings`), so both are wired as plain drop hooks:
+   `no_delivery_receipts` (the ✓✓ "arrived") and `no_played_receipts` (the "listened to your voice note" ack).
+   WAGold contributed nothing here: its two extra pieces are a session-key mirror (`WGoldKeychainSync`) and a
+   visit tracker, neither of which is a switch a script can flip.
+4. **The badge says what it saw.** The last repaint of a revoke now prints
+   `Watusi 3.0: badge - HH:MM:SS swept: N cell(s) [real cell classes], M marked`, and the install probe prints
+   `cells here at HH:MM:SS: …`. `prepareForReuse` still hides the mark before a cell is reused, so the ❌ never
+   travels to another message.
+5. **The host app is untouched in this round.** `jinsb 4.ipa` stays exactly as it is; with **Keep loaded** and the
+   app's own *Inject when jinsb opens*, the tweak is already in the process. No manual Inject step is asked for
+   anywhere in this version, and the catalog rule is kept: `enabled` still starts off.
+
+**Checked here:** `node tools/test_watusi_script.js` -> **115 checks** (was 111). New: the two receipt switches
+install and pass through on their own key; a constant whose selector is missing is not installed *and* not counted
+(`Ready - 46 of 47`) and is named in the log; no save gate is hooked or replaced and the one-line note is printed
+once; the last repaint line carries the class, the clock and the marked count. `check_catalog` PASS ·
+`test_check_catalog` 22/22. Settings: **15 rows** (master + 14 features, three sections, no diagnostics row,
+no save row).
+
+**Live and verified (fetched, not assumed):** `https://slta4992.github.io/jinsb_test/repo.json` -> 200, name
+`sultan`, one package `Watusi 3.0`; the served package's sha256 equals the declared hash; the script inside carries
+`const VERSION = "3.0"`, `sendDeliveryReceiptsForMessageStanzas:`, `sendPlayedReceiptsForMessages:`,
+`hasMethod(`, and none of the five save gates.
