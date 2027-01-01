@@ -21,7 +21,8 @@
 //   deleted messages  WAChatStorage       -revokeIncomingMessage:triggeredByMessageWithID:onDate:outOfOrder:revokedByAdminUserJID:deferAction:
 //                     WAStatusRevokeManager -revokeIncomingStatus:senderJID:
 //                     WADecryptedMessagePayloadMessageProcessorRevoke (the older builds' gate, answered "ignore")
-//   the 🗑️ badge      WAMessageBubbleTableViewCell -layoutSubviews, plus the message id the revoke hook above saw
+//   the 🗑️ badge      WAMessageBubbleTableViewCell -layoutSubviews, plus the message id the revoke hook above saw;
+//                     the cells on screen are repainted by the script itself (the app does not redraw them)
 //   disappearing msgs WAChatStorage       -deleteExpiredEphemeralMessages:forcedUIRefresh:completion:
 //                                         -deleteExpiredEphemeralMessageInBackgroundWithMessageID:
 //                                         -clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:
@@ -49,7 +50,7 @@
 //     (always) goes back to the method the app shipped, so WhatsApp's own behaviour returns without a relaunch.
 //     Nothing is written to disk.
 
-const VERSION = "2.6";
+const VERSION = "2.7";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
@@ -124,75 +125,253 @@ function allOff() {
 
 // ---------------- the 🗑️ badge ----------------
 // The revoke hook sees every message the other side deletes before it reaches the chat, so its id is kept here.
-// The bubble cell is then asked, on every layout, whether the message it shows is one of them; if it is, the badge
-// is drawn on top of the bubble. The list is bounded: it only has to cover messages that can still be on screen.
+// The cell that shows that message then gets the label - on its next layout, and, because the app never lays that
+// cell out again after a dropped revoke, on a repaint this script asks for itself right after the revoke (the same
+// thing the reference tweak does: walk the windows and mark the cells, instead of waiting for the app to redraw).
+// The list is bounded: it only has to cover messages that can still be on screen.
 const REVOKED_ID = [];
 const REVOKED_MAX = 400;
 const BADGE_TAG = 0x57545452;           // "WTTR" - marks the label this script added, so it is never added twice
+const BADGE_W = 26;
+const BADGE_H = 20;
+const SWEEP_AFTER = 3;                  // repaints owed to a revoke (the cell may not exist yet at revoke time)
 
-function messageID(msg) {
-  const names = ["stanzaID", "messageID", "uniqueKey", "uuid"];
-  for (let i = 0; i < names.length; i++) {
+let badgeTalk = 4;                      // log lines the badge may spend: a device log has to stay readable
+let sweepLeft = 0;                      // repaints still owed
+
+function say(line) {
+  if (badgeTalk <= 0) return;
+  badgeTalk--;
+  log(LABEL + " " + VERSION + ": badge - " + line);
+}
+
+// The id of a message. Current builds answer stanzaID, older ones messageID; the key object carries it as well.
+function idOf(v, depth) {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v;
+  if (!depth) depth = 0;
+  if (depth > 2) return "";
+  const plain = ["stanzaID", "messageID", "stanzaId", "uuid"];
+  for (let i = 0; i < plain.length; i++) {
     try {
-      const v = msg[names[i]]();
-      if (v && typeof v === "string" && v.length > 0) return v;
+      const x = v[plain[i]]();
+      if (typeof x === "string" && x.length > 0) return x;
     } catch (e) { /* this build exposes another name; the next one is tried */ }
+  }
+  const keys = ["uniqueKey", "key"];
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      const k = v[keys[i]]();
+      const s = k ? idOf(k, depth + 1) : "";
+      if (s) return s;
+    } catch (e) { }
   }
   return "";
 }
 
 function rememberRevoked(msg) {
-  try {
-    const id = messageID(msg);
-    if (!id || REVOKED_ID.indexOf(id) >= 0) return;
-    REVOKED_ID.push(id);
-    if (REVOKED_ID.length > REVOKED_MAX) REVOKED_ID.shift();
-  } catch (e) { /* a message without a readable id simply gets no badge */ }
+  let id = "";
+  try { id = idOf(msg, 0); } catch (e) { id = ""; }
+  if (!id || REVOKED_ID.indexOf(id) >= 0) return id;
+  REVOKED_ID.push(id);
+  if (REVOKED_ID.length > REVOKED_MAX) REVOKED_ID.shift();
+  return id;
 }
 
-// The message(s) a bubble cell shows: the cell data's list, or - for a merged cell - the focused message.
-function cellIsRevoked(cell) {
+// The message(s) a bubble cell shows. A build may expose them as cell data, as the focused message, or only
+// through the bubble container inside the cell - so every way is tried instead of assuming one.
+//
+// A selector a build does not have answers nil and is noted by the runtime, so an accessor that keeps coming back
+// empty is dropped after three tries: this runs on every layout, and a script may not fill the app's log.
+const CELL_MESSAGE = ["focusedMessage", "message", "primaryMessage"];
+const emptyAnswers = {};
+const ASK_LIMIT = 3;
+
+function ask(obj, name) {
+  const misses = emptyAnswers[name] || 0;
+  if (!obj || misses >= ASK_LIMIT) return null;
+  let v = null;
+  try { v = obj[name](); } catch (e) { v = null; }
+  if (v !== null && v !== undefined) { emptyAnswers[name] = 0; return v; }
+  emptyAnswers[name] = misses + 1;
+  return null;
+}
+
+function messagesOf(cell) {
+  const out = [];
+  const add = function (m) { if (m && out.indexOf(m) < 0) out.push(m); };
+  const addAll = function (o) {
+    if (!o) return;
+    const l = ask(o, "messages");
+    if (l) for (let i = 0; i < l.length; i++) add(l[i]);
+  };
+  addAll(ask(cell, "cellData"));
+  for (let i = 0; i < CELL_MESSAGE.length; i++) add(ask(cell, CELL_MESSAGE[i]));
+  const holder = ask(cell, "containerView");
+  if (holder) addAll(ask(holder, "cellData"));
+  return out;
+}
+
+// The message of this cell that the other side deleted, or null.
+function revokedMessage(cell) {
+  const list = messagesOf(cell);
+  for (let i = 0; i < list.length; i++) {
+    let id = "";
+    try { id = idOf(list[i], 0); } catch (e) { id = ""; }
+    if (id && REVOKED_ID.indexOf(id) >= 0) return list[i];
+  }
+  return null;
+}
+
+// Where the bubble itself sits in the cell, so the label goes next to it and not on the text.
+let BUBBLE_CLASSES = null;
+
+function bubbleClasses() {
+  if (BUBBLE_CLASSES) return BUBBLE_CLASSES;
+  BUBBLE_CLASSES = [];
+  const names = ["WAMessageContainerView", "WAMessageContainerHostingView"];
+  for (let i = 0; i < names.length; i++) {
+    try { const k = cls(names[i]); if (k) BUBBLE_CLASSES.push(k); } catch (e) { }
+  }
+  return BUBBLE_CLASSES;
+}
+
+function bubbleIn(content) {
+  const kinds = bubbleClasses();
+  if (!kinds.length) return null;
+  let level = [];
   try {
-    const data = cell.cellData();
-    const list = data ? data.messages() : null;
-    if (list && list.length) {
-      for (let i = 0; i < list.length; i++) {
-        const id = messageID(list[i]);
-        if (id && REVOKED_ID.indexOf(id) >= 0) return true;
+    const subs = content.subviews();
+    for (let i = 0; i < subs.length; i++) level.push(subs[i]);
+  } catch (e) { return null; }
+  for (let d = 0; d < 5 && level.length; d++) {
+    const next = [];
+    for (let i = 0; i < level.length && next.length < 200; i++) {
+      const v = level[i];
+      for (let k = 0; k < kinds.length; k++) {
+        let yes = false;
+        try { yes = !!v.isKindOfClass_(kinds[k]); } catch (e) { yes = false; }
+        if (yes) return v;
       }
-      return false;
+      try {
+        const subs = v.subviews();
+        for (let j = 0; j < subs.length; j++) next.push(subs[j]);
+      } catch (e) { }
     }
-  } catch (e) { /* no cell data on this build: the focused message is tried below */ }
-  try {
-    const one = cell.focusedMessage();
-    const id = one ? messageID(one) : "";
-    return id.length > 0 && REVOKED_ID.indexOf(id) >= 0;
-  } catch (e) { return false; }
+    level = next;
+  }
+  return null;
 }
 
+function badgeRect(content, msg) {
+  let w = 320, h = 44;
+  try {
+    const b = content.bounds();
+    w = Number(b[2]) || w;
+    h = Number(b[3]) || h;
+  } catch (e) { }
+  let outgoing = true;
+  if (msg) {
+    const mine = ask(msg, "isFromMe");          // false is a real answer; only an empty one is "no such method"
+    if (mine !== null && mine !== undefined) outgoing = !!mine;
+  }
+  let x = outgoing ? w - BADGE_W - 4 : 4;
+  let y = Math.max(0, h - BADGE_H - 2);
+  const bubble = bubbleIn(content);
+  if (bubble) {
+    try {
+      const r = content.convertRect_fromView_(bubble.bounds(), bubble);
+      if (r && Number(r[2]) > 4) {
+        outgoing = Number(r[0]) + Number(r[2]) / 2 > w / 2;
+        x = outgoing ? Math.round(Number(r[0]) - BADGE_W - 6) : Math.round(Number(r[0]) + Number(r[2]) + 6);
+        y = Math.round(Number(r[1]) + Number(r[3]) / 2 - BADGE_H / 2);
+      }
+    } catch (e) { }
+  }
+  if (x < 2) x = 2;
+  if (x > w - BADGE_W - 2) x = w - BADGE_W - 2;
+  if (y < 0) y = 0;
+  return [x, y, BADGE_W, BADGE_H];
+}
+
+// true when this cell's message is one the other side deleted (the label is then on it and visible).
 function paintBadge(cell) {
-  const view = cell.contentView();
+  let content = null;
+  try { content = cell.contentView(); } catch (e) { return false; }
+  if (!content) return false;
   let badge = null;
-  try { badge = view.viewWithTag_(BADGE_TAG); } catch (e) { return; }
+  try { badge = content.viewWithTag_(BADGE_TAG); } catch (e) { badge = null; }
   if (!live.trash_mark) {                 // switched off: a label already on screen goes away, nothing is added
-    if (badge) badge.setHidden_(true);
-    return;
+    if (badge) { try { badge.setHidden_(true); } catch (e) { } }
+    return false;
   }
-  if (!badge && REVOKED_ID.length === 0) return;
-  const revoked = cellIsRevoked(cell);
+  if (!badge && REVOKED_ID.length === 0) return false;
+  const msg = revokedMessage(cell);
   if (!badge) {
-    if (!revoked) return;
-    badge = cls("UILabel").alloc().init();
-    badge.setTag_(BADGE_TAG);
-    badge.setText_("🗑️");
-    badge.setNumberOfLines_(1);
-    try { badge.setFont_(cls("UIFont").systemFontOfSize_(12)); } catch (e) { }
-    try { badge.setBackgroundColor_(cls("UIColor").clearColor()); } catch (e) { }
-    view.addSubview_(badge);
+    if (!msg) return false;
+    try { badge = cls("UILabel").alloc().init(); } catch (e) { say("this build gives no label"); return false; }
+    try { badge.setTag_(BADGE_TAG); } catch (e) { }
+    try { badge.setText_("🗑️"); } catch (e) { }
+    try { badge.setNumberOfLines_(1); } catch (e) { }
+    try { badge.setFont_(cls("UIFont").systemFontOfSize_(13)); } catch (e) { }
+    try {
+      badge.setBackgroundColor_(cls("UIColor").colorWithWhite_alpha_(0, 0.55));
+      badge.layer().setCornerRadius_(BADGE_H / 2);
+      badge.setClipsToBounds_(true);
+    } catch (e) { }
+    try { content.addSubview_(badge); } catch (e) { say("the label cannot be added to the cell"); return false; }
   }
-  const frame = view.bounds();
-  badge.setFrame_([frame[2] - 26, frame[1] + 2, 22, 18]);
-  badge.setHidden_(!revoked);
+  try { badge.setFrame_(badgeRect(content, msg)); } catch (e) { }
+  try { badge.setHidden_(!msg); } catch (e) { }
+  if (msg) { try { content.bringSubviewToFront_(badge); } catch (e) { } }
+  return !!msg;
+}
+
+// The cells on screen, marked or unmarked: what the app itself would not redraw after a dropped revoke.
+function repaintCells() {
+  let cells = [];
+  try { cells = views("WAMessageBubbleTableViewCell") || []; } catch (e) { cells = []; }
+  let hit = 0;
+  for (let i = 0; i < cells.length; i++) {
+    let drew = false;
+    try { drew = paintBadge(cells[i]); } catch (e) { drew = false; }
+    if (drew) hit++;
+  }
+  return [cells.length, hit];
+}
+
+// The revoke arrives on the app's own messaging thread, so the cells are not touched from inside that call: one
+// short step later, on this script's own queue, is where the repaint happens.
+let lastRevoke = "";
+
+function requestRepaint(id) {
+  lastRevoke = id || "";
+  sweepLeft = SWEEP_AFTER;
+  try { after(0.15, repaintSoon); } catch (e) { }
+}
+
+function repaintSoon() {
+  const r = repaintCells();
+  say("revoked " + (lastRevoke || "?") + ": " + r[0] + " cell(s) on screen, " + r[1] + " marked");
+}
+
+// The few repaints a revoke owes: the cell for that message may only be built after the revoke came in.
+function badgeSweep() {
+  if (!live.trash_mark || sweepLeft <= 0) return;
+  sweepLeft--;
+  repaintCells();
+}
+
+// Which of the classes the badge reads are in this build of WhatsApp - one line, so the next log says it.
+function badgeProbe() {
+  const names = ["WAMessageBubbleTableViewCell", "WAMessageContainerView", "WAMessageContainerHostingView"];
+  const have = [], miss = [];
+  for (let i = 0; i < names.length; i++) {
+    let k = null;
+    try { k = cls(names[i]); } catch (e) { k = null; }
+    (k ? have : miss).push(names[i]);
+  }
+  return "classes here: " + (have.join(", ") || "none") + (miss.length ? "; missing: " + miss.join(", ") : "");
 }
 
 // ---------------- the hook bodies ----------------
@@ -276,10 +455,15 @@ function body(p) {
     };
   }
   if (p.k === "remember") {
-    // the same drop as "drop", and the id of the message is kept on the way - the badge is drawn from it
+    // the same drop as "drop", and the id of the message is kept on the way - the badge is drawn from it.
+    // The app never redraws that cell after a dropped revoke, so the cells on screen are repainted from here.
     return function () {
       const a = Array.prototype.slice.call(arguments);
-      if (live[feature]) { rememberRevoked(a[2]); return; }
+      if (live[feature]) {
+        const id = rememberRevoked(a[2]);
+        if (live.trash_mark && REVOKED_ID.length > 0) requestRepaint(id);
+        return;
+      }
       return restore(a[1], a.slice(2));
     };
   }
@@ -421,6 +605,8 @@ function apply() {
 
   installed = took;
   hooked = true;
+  try { every(0.6, badgeSweep); } catch (e) { }
+  say(badgeProbe());
   applyConstants();
   log(LABEL + " " + VERSION + ": Ready - " + took + " of " + (PLAN.length + ALWAYS.length) + " hooks installed; " + summary());
   for (const f in perFeature) log(LABEL + " " + VERSION + ": " + f + " <- " + perFeature[f].join(" | "));

@@ -5,7 +5,7 @@
   {
    "id": "org.jinsb.watusi",
    "name": "Watusi",
-   "version": "2.6",
+   "version": "2.7",
    "author": "sultan",
    "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay with a 🗑️ badge, disappearing messages that stay, always-HD media, view-once that opens again and can be saved, status ads hidden and incoming calls blocked. Each feature is its own switch and is a plain pass-through when it is off.",
    "section": "Apps",
@@ -18,8 +18,8 @@
    ],
    "ref_id": "com.fouadraheb.watusi3",
    "ref_version": "1.3.34",
-   "file": "packages/org.jinsb.watusi-2.6.json",
-   "sha256": "bd4535e040559e26ae7cd44553ce648f716df3a921b0b97a9d0507a64f2d4142"
+   "file": "packages/org.jinsb.watusi-2.7.json",
+   "sha256": "f8a994120cd0b4401ac439fe77ff0f30abb720d7c34e20c86c224860363947a0"
   }
  ],
  "icon": "icon.png"

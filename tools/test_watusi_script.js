@@ -89,27 +89,63 @@ const CONSTANTS = 10;                      // the ALWAYS table of the script (4 
 const HOOK_COUNT = BUILD_NAMES - CONSTANTS;
 
 // A minimal UIView / UILabel, so the badge path can be followed without UIKit.
-function fakeView() {
+// opts.width / opts.height   the cell content size
+// opts.bubble = [x, y, w, h] a WAMessageContainerView inside the cell, at that rect in the content view
+// opts.from                       the message answers isFromMe() with this
+function fakeView(opts) {
+  const o = opts || {};
+  const size = [o.width === undefined ? 320 : o.width, o.height === undefined ? 60 : o.height];
   const v = {
-    _subviews: [], _tag: 0, _hidden: false, _text: null, _frame: null,
+    _subviews: [], _tag: 0, _hidden: false, _text: null, _frame: null, _kind: o.kind || null,
     viewWithTag_: (t) => v._subviews.filter((x) => x._tag === t)[0] || null,
-    addSubview_: (s) => { v._subviews.push(s); },
-    bounds: () => [0, 0, 320, 60],
+    addSubview_: (s) => { v._subviews.push(s); s._super = v; return s; },
+    bringSubviewToFront_: (s) => {
+      const i = v._subviews.indexOf(s);
+      if (i >= 0) { v._subviews.splice(i, 1); v._subviews.push(s); }
+    },
+    subviews: () => v._subviews.slice(),
+    bounds: () => [0, 0, size[0], size[1]],
+    isKindOfClass_: (k) => !!k && !!v._kind && k.__class === v._kind,
+    convertRect_fromView_: (rect, from) => {
+      const r = from._rect || [0, 0, 0, 0];
+      return [r[0] + rect[0], r[1] + rect[1], rect[2], rect[3]];
+    },
     setFrame_: (f) => { v._frame = f; },
     setHidden_: (h) => { v._hidden = h; },
     setTag_: (t) => { v._tag = t; },
     setText_: (t) => { v._text = t; },
     setNumberOfLines_: () => {},
     setFont_: () => {},
-    setBackgroundColor_: () => {}
+    setBackgroundColor_: () => {},
+    setClipsToBounds_: () => {},
+    layer: () => ({ setCornerRadius_: () => {} })
   };
   return v;
 }
 
-function fakeCell(ids) {
-  const content = fakeView();
-  const messages = ids.map((id) => ({ stanzaID: () => id }));
-  return { content, cell: { contentView: () => content, cellData: () => ({ messages: () => messages }) } };
+// A cell of the chat table. `source` says how this build exposes the message(s) it shows:
+//   "cellData" (default) | "focused" | "message" | "container" | "none"
+function fakeCell(ids, opts) {
+  const o = opts || {};
+  const content = fakeView(o);
+  if (o.bubble) {
+    const b = fakeView({ kind: "WAMessageContainerView" });
+    b._rect = o.bubble;
+    b.bounds = () => [0, 0, o.bubble[2], o.bubble[3]];
+    content._subviews.push(b);
+  }
+  const messages = ids.map((id) => ({
+    stanzaID: () => id,
+    isFromMe: () => (o.from === undefined ? true : o.from)
+  }));
+  const cell = { contentView: () => content, _messages: messages };
+  const source = o.source || "cellData";
+  if (source === "cellData") cell.cellData = () => ({ messages: () => messages });
+  if (source === "focused") cell.focusedMessage = () => messages[0] || null;
+  if (source === "message") cell.message = () => messages[0] || null;
+  if (source === "container") cell.containerView = () => ({ cellData: () => ({ messages: () => messages }) });
+  if (source === "none") { /* a build that exposes none of them */ }
+  return { content, cell, messages };
 }
 
 function run(build) {
@@ -118,14 +154,18 @@ function run(build) {
     anti_revoke: true, trash_mark: true, keep_ephemeral: true, hd_always: true,
     view_once_reopen: true, view_once_save: true, hide_status_ads: true, block_calls: true
   };
-  const state = { hooks: [], consts: [], logs: [], switchFn: null, prefsFn: null, missing: [] };
+  const state = { hooks: [], consts: [], logs: [], switchFn: null, prefsFn: null, missing: [], cells: [], timers: [], afters: [] };
   const registry = build || BUILD;
 
   function cls(name) {
     if (name === "NSBundle") return { mainBundle: () => ({ bundleIdentifier: () => "net.whatsapp.WhatsApp" }) };
     if (name === "UILabel") return { alloc: () => ({ init: () => fakeView() }) };
     if (name === "UIFont") return { systemFontOfSize_: () => ({}) };
-    if (name === "UIColor") return { clearColor: () => ({}) };
+    if (name === "UIColor") return { clearColor: () => ({}), colorWithWhite_alpha_: () => ({}) };
+    // the two bubble classes exist in a build that has them; `views` hands the cells of the chat table over
+    if (name === "WAMessageContainerView" || name === "WAMessageContainerHostingView") {
+      return state.bubbles === false ? null : { __class: name };
+    }
     if (registry[name]) return { __class: name };
     return null;
   }
@@ -147,7 +187,9 @@ function run(build) {
     log: (...a) => { state.logs.push(a.join(" ")); },
     onSwitch: (fn) => { state.switchFn = fn; },
     onPrefs: (fn) => { state.prefsFn = fn; },
-    after: () => {}, every: () => {}, filter: () => {},
+    after: (seconds, fn) => { state.afters.push({ seconds, fn }); return () => {}; }, filter: () => {},
+    every: (seconds, fn) => { state.timers.push({ seconds, fn }); return () => {}; },
+    views: (name) => (name === "WAMessageBubbleTableViewCell" ? state.cells.slice() : []),
     device: {}, Date, Object, Array, String, Number, Boolean, JSON, RegExp, Error, Math, console
   };
   vm.createContext(sandbox);
@@ -292,36 +334,140 @@ function check(name, ok, detail) {
 }
 
 // ---------------------------------------------------------------- 8. the 🗑️ badge
+// The bug this section pins down: a dropped revoke means the app never lays that cell out again, so a label that
+// only grows inside -layoutSubviews never appears for the message on screen. The script repaints by itself.
 {
   const { state, prefs } = run();
+  check("the install names which badge classes this build has",
+        state.logs.some((l) => l.indexOf("badge - classes here: WAMessageBubbleTableViewCell") >= 0), state.logs.join(" / "));
+
   const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  const cellOnScreen = fakeCell(["keep-1"], { from: true, bubble: [200, 10, 100, 40] });
+  state.cells = [cellOnScreen.cell];
+
+  // the revoke arrives while that cell is on screen: no layoutSubviews runs after it, as in the app
   callHook(revoke, [{ stanzaID: () => "keep-1" }, "keep-1", null, false, null, null]);
+  check("nothing is touched from inside the app's own revoke call",
+        cellOnScreen.content._subviews.filter((x) => x._tag !== 0).length === 0,
+        JSON.stringify(cellOnScreen.content._subviews.length));
+  check("the repaint is queued for just after it", state.afters.length === 1, String(state.afters.length));
+  state.afters[0].fn();
+  const badge = cellOnScreen.content._subviews.filter((x) => x._tag !== 0)[0];
+  check("the 🗑️ label appears right after the revoke, without waiting for a layout",
+        !!badge && badge._text === "🗑️", JSON.stringify(cellOnScreen.content._subviews.map((x) => x._text)));
+  check("the label is visible", !!badge && badge._hidden === false, badge && String(badge._hidden));
 
   const layout = hookOf(state, "WAMessageBubbleTableViewCell", "layoutSubviews");
-  const layoutCell = (cell) => { layout.fn(cell, () => {}); };
 
-  const hit = fakeCell(["keep-1"]);
-  layoutCell(hit.cell);
-  const badge = hit.content._subviews[0];
-  check("a message the other side deleted gets the 🗑️ label", !!badge && badge._text === "🗑️", JSON.stringify(hit.content._subviews.length));
-  check("the label is placed inside the bubble, not on top of the text",
-        !!badge && badge._frame[0] > 0 && badge._hidden === false, badge && JSON.stringify(badge._frame));
+  // outgoing bubble at x=200 w=100: the label goes to its left, at the bubble's vertical middle
+  check("the label sits beside the bubble (outgoing: on the left, centred)",
+        !!badge && badge._frame[0] === 168 && badge._frame[1] === 20, badge && JSON.stringify(badge._frame));
 
-  const miss = fakeCell(["other-message"]);
-  layoutCell(miss.cell);
-  check("a normal message gets no label", miss.content._subviews.length === 0, String(miss.content._subviews.length));
+  // a cell reused for another message: the label is there but hidden, and no second label is added
+  const reused = fakeCell(["another-message"]);
+  layout.fn(reused.cell, () => {});
+  check("a cell reused for a message that is not deleted gets no label",
+        reused.content._subviews.filter((x) => x._tag !== 0).length === 0,
+        JSON.stringify(reused.content._subviews.length));
+  layout.fn(cellOnScreen.cell, () => {});
+  check("repainting the same cell does not add a second label",
+        cellOnScreen.content._subviews.filter((x) => x._tag !== 0).length === 1,
+        String(cellOnScreen.content._subviews.filter((x) => x._tag !== 0).length));
 
-  layoutCell(hit.cell);
-  check("the same cell is not given a second label", hit.content._subviews.length === 1, String(hit.content._subviews.length));
+  // incoming bubble at x=20 w=120: the label goes to its right
+  const incoming = fakeCell(["keep-1"], { from: false, bubble: [20, 10, 120, 40] });
+  state.cells = [incoming.cell];
+  layout.fn(incoming.cell, () => {});
+  const inbadge = incoming.content._subviews.filter((x) => x._tag !== 0)[0];
+  check("the label sits beside the bubble (incoming: on the right)",
+        !!inbadge && inbadge._frame[0] === 146 && inbadge._frame[1] === 20, inbadge && JSON.stringify(inbadge._frame));
 
   prefs.trash_mark = false;
   state.prefsFn();
-  layoutCell(hit.cell);
-  check("switching the badge off hides it", badge && badge._hidden === true, badge && String(badge._hidden));
+  layout.fn(incoming.cell, () => {});
+  check("switching the badge off hides it", !!inbadge && inbadge._hidden === true, inbadge && String(inbadge._hidden));
   prefs.trash_mark = true;
   state.prefsFn();
-  layoutCell(hit.cell);
-  check("switching it back on shows it again", badge && badge._hidden === false, badge && String(badge._hidden));
+  layout.fn(incoming.cell, () => {});
+  check("switching it back on shows it again", !!inbadge && inbadge._hidden === false, inbadge && String(inbadge._hidden));
+}
+
+// a build that exposes the messages of a cell another way, and an id that only comes from the key object
+{
+  const cases = [
+    ["cellData", { stanzaID: () => "id-a" }],
+    ["focused", { stanzaID: () => "id-b" }],
+    ["message", { stanzaID: () => "id-c" }],
+    ["container", { stanzaID: () => "id-d" }]
+  ];
+  for (const [source, msg] of cases) {
+    const { state } = run();
+    const revoke = hookOf(state, "WAChatStorage", REVOKE);
+    callHook(revoke, [msg, "x", null, false, null, null]);
+    const layout = hookOf(state, "WAMessageBubbleTableViewCell", "layoutSubviews");
+    const c = fakeCell([msg.stanzaID()], { source });
+    layout.fn(c.cell, () => {});
+    check("a cell that exposes its message through " + source + " is marked",
+          c.content._subviews.filter((x) => x._tag !== 0).length === 1,
+          JSON.stringify(c.content._subviews.map((x) => x._text)));
+  }
+
+  const { state } = run();
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  // current builds carry the id in the message key, not on the message itself
+  callHook(revoke, [{ uniqueKey: () => ({ stanzaID: () => "key-9" }) }, "x", null, false, null, null]);
+  const layout = hookOf(state, "WAMessageBubbleTableViewCell", "layoutSubviews");
+  const c = fakeCell(["key-9"]);
+  layout.fn(c.cell, () => {});
+  check("an id that only the message key carries is matched", c.content._subviews.filter((x) => x._tag !== 0).length === 1,
+        JSON.stringify(c.content._subviews.map((x) => x._text)));
+
+  // a build without cellData: the accessor answers empty, and it must stop being asked (this runs on every layout)
+  {
+    const { state } = run();
+    const revoke = hookOf(state, "WAChatStorage", REVOKE);
+    callHook(revoke, [{ stanzaID: () => "ask-1" }, "x", null, false, null, null]);
+    const layout = hookOf(state, "WAMessageBubbleTableViewCell", "layoutSubviews");
+    let asked = 0;
+    let marked = 0;
+    for (let i = 0; i < 6; i++) {
+      const c = fakeCell(["ask-1"], { source: "focused" });
+      c.cell.cellData = () => { asked++; return null; };
+      layout.fn(c.cell, () => {});
+      marked += c.content._subviews.filter((x) => x._tag !== 0).length;
+    }
+    check("a cell without cell data is still marked through its focused message", marked === 6, String(marked));
+    check("an accessor that keeps answering empty is dropped after three tries", asked <= 3, String(asked));
+  }
+
+  const nothing = fakeCell([], { source: "none" });
+  layout.fn(nothing.cell, () => {});
+  check("a cell with no readable message gets nothing (no crash, no label)",
+        nothing.content._subviews.length === 0, String(nothing.content._subviews.length));
+}
+
+// the repaints owed to a revoke: the cell for that message is often built a moment after the revoke comes in
+{
+  const { state } = run();
+  check("the script runs a repaint timer", state.timers.length === 1, JSON.stringify(state.timers.map((t) => t.seconds)));
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  state.cells = [];
+  callHook(revoke, [{ stanzaID: () => "late-1" }, "x", null, false, null, null]);
+  const late = fakeCell(["late-1"]);
+  state.cells = [late.cell];
+  state.timers[0].fn();
+  check("a cell built after the revoke is marked by the next repaint",
+        late.content._subviews.filter((x) => x._tag !== 0).length === 1,
+        JSON.stringify(late.content._subviews.map((x) => x._text)));
+  // and the repaints stop: no timer work left once they are used up
+  const other = fakeCell(["late-1"]);
+  state.cells = [other.cell];
+  state.timers[0].fn(); state.timers[0].fn(); state.timers[0].fn();
+  const after = fakeCell(["late-1"]);
+  state.cells = [after.cell];
+  state.timers[0].fn();
+  check("the repaint timer goes quiet again once a revoke's repaints are done",
+        after.content._subviews.length === 0, String(after.content._subviews.length));
 }
 
 // ---------------------------------------------------------------- 9. disappearing messages
