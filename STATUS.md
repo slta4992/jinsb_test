@@ -277,3 +277,32 @@ names installs nothing and says so). `check_catalog` PASS, `test_check_catalog` 
 **Deployed:** `build_source` rebuilt (16 packages) -> `https://jinsbwatusi.web.zaka1.live`, `org.jinsb.watusi`
 2.3, sha256 `eff18a42...bccc`, checked on the live server (repo.json says 2.3, the served package hashes to that
 value, and the new names are inside the served script). Not run on a device from here.
+
+## 2027-01-01 - jinsb 2.2: the app enters an app again by itself
+
+**What the user asked for.** He does not want to keep WhatsApp on screen or tap Inject after every relaunch. A tweak
+lives in the injected process, so nothing of it runs while that process does not exist; what was wrong was not that
+fact but that coming back needed a manual tap, and that a run had only three engines (3 = three relaunches, then
+"This run of jinsb has entered as many apps as it can").
+
+**What 2.2 does.**
+
+| change | where |
+|---|---|
+| `Keep loaded` switch per app (stored as `pref.<bundle>.auto`) | `AppsUI.m` (third section of an app's page) |
+| a 2 s timer that enters that app again when a *new* pid appears, in the background | `AppInject.m` (`auto_check` / `app_auto_start`) |
+| `enter(bundle, front)`: the watcher never calls `open_app` and never starts a closed app | `AppInject.m` |
+| six engines instead of three (`SLOTS`), so one run survives six relaunches | `tools/make_app_engine.py` |
+| the entered app is held in the background by a RunningBoard assertion made in SpringBoard | `Bridge.m` (`rl_hold_process`) |
+| the watcher is started once, right after `rl_start()` succeeds | `ViewController.m` |
+
+**What it does not do, and the log says so.** A closed app runs nothing: there is no process to hook, so the tweak
+cannot "work while WhatsApp is closed" in the literal sense. What now happens is the opposite of missing the window:
+the app is entered again one or two seconds after its process appears - a tap on the icon, or iOS waking it for a
+push - and nothing is opened on screen. When the six engines of a run are used up the log says so, and reopening
+jinsb starts a fresh run.
+
+**Checked here.** `check_catalog` PASS, `test_check_catalog` 22/22, `make_app_engine.py` regenerates six engines
+(189 names), brace/token check of the changed files. Not compiled here (no Xcode): the CI build is the compile, and
+the on-device confirmation is the log line `[APPS] watching the apps set to come back by themselves` plus
+`[APPS] <app> is running (pid N): entering it again without opening it`.
