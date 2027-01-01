@@ -55,7 +55,7 @@
 //     (always) goes back to the method the app shipped, so WhatsApp's own behaviour returns without a relaunch.
 //     Nothing is written to disk.
 
-const VERSION = "2.8";
+const VERSION = "2.9";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
@@ -139,8 +139,12 @@ function allOff() {
 const REVOKED_ID = [];
 const REVOKED_MAX = 400;
 const BADGE_TAG = 0x57545452;           // "WTTR" - marks the label this script added, so it is never added twice
-const BADGE_W = 26;
-const BADGE_H = 20;
+// The mark itself. A plain BMP character (U+274C) and not the bin (U+1F5D1 U+FE0F): the bin needs an emoji font and a
+// variation selector, and on a build whose font does not carry it the label draws an empty box - the same "no mark"
+// the badge was reported for. The cross is in every font WhatsApp ships, so either way the message is marked.
+const BADGE_GLYPH = "❌";
+const BADGE_W = 22;
+const BADGE_H = 18;
 const SWEEP_AFTER = 3;                  // repaints owed to a revoke (the cell may not exist yet at revoke time)
 
 let badgeTalk = 60;                     // log lines the badge may spend: a device log has to stay readable
@@ -440,9 +444,10 @@ function paintBadge(cell) {
     if (!why) return false;
     try { badge = cls("UILabel").alloc().init(); } catch (e) { say("this build gives no label"); return false; }
     try { badge.setTag_(BADGE_TAG); } catch (e) { }
-    try { badge.setText_("🗑️"); } catch (e) { }
+    try { badge.setText_(BADGE_GLYPH); } catch (e) { }
     try { badge.setNumberOfLines_(1); } catch (e) { }
-    try { badge.setFont_(cls("UIFont").systemFontOfSize_(13)); } catch (e) { }
+    try { badge.setFont_(cls("UIFont").systemFontOfSize_(12)); } catch (e) { }
+    try { badge.setTextAlignment_(1); } catch (e) { }        // centred, so the cross sits in the middle of the pill
     try {
       badge.setBackgroundColor_(cls("UIColor").colorWithWhite_alpha_(0, 0.55));
       badge.layer().setCornerRadius_(BADGE_H / 2);
@@ -748,6 +753,11 @@ const PLAN = [
   { f: "keep_ephemeral", c: "WAChatStorage", s: "deleteExpiredEphemeralMessageInBackgroundWithMessageID:", k: "drop" },
   { f: "keep_ephemeral", c: "WAChatStorage", s: "clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:", k: "drop" },
   { f: "keep_ephemeral", c: "WAEphemeralMessagesController", s: "scheduleRemoveExpiredMessagesTask", k: "drop" },
+  // the same removal under the names other builds of this app use: a build that has one of them keeps that message
+  // instead of only the three calls above. A name that is not there is named once in the log and skipped.
+  { f: "keep_ephemeral", c: "WAChatStorage", s: "deleteExpiredEphemeralMessages:completion:", k: "drop" },
+  { f: "keep_ephemeral", c: "WAEphemeralMessagesController", s: "removeExpiredMessages", k: "drop" },
+  { f: "keep_ephemeral", c: "WAEphemeralMessagesController", s: "deleteExpiredMessages", k: "drop" },
 
   // always HD: the sizes the picker and the transcoder ask for
   { f: "hd_always", c: "WAMultiSendMediaItemQuality", s: "imageMaximumEdge", k: "num", v: 16384 },
@@ -758,6 +768,8 @@ const PLAN = [
   { f: "view_once_reopen", c: "WAMessage", s: "markViewOnceMessageExpiredIfPossible", k: "drop" },
   { f: "view_once_reopen", c: "WAMessage", s: "setViewOnceMessageExpirationDate:postUpdateNotification:", k: "drop" },
   { f: "view_once_reopen", c: "WAChatStorage", s: "deleteExpiredViewOnceContent:completion:", k: "drop" },
+  { f: "view_once_reopen", c: "WAChatStorage", s: "deleteExpiredViewOnceContent:", k: "drop" },
+  { f: "view_once_reopen", c: "WAMessage", s: "clearViewOnceContent", k: "drop" },
 
   // status ads: the viewer is built with disableAds = YES
   { f: "hide_status_ads", c: "WAStatusViewerViewController", s: "initWithStatus:initialStatusInfo:statusInfoItems:chainedStatusInfoItems:autoAdvanceChatSession:fromOrigin:originIndex:disableAds:shownFromStatusDetailScreen:userContext:", k: "argyes", i: 7 },
@@ -786,7 +798,16 @@ const ALWAYS = [
   { f: "view_once_reopen", c: "WAMessage", s: "isViewOnceOpened", v: false },
   { f: "view_once_reopen", c: "WAMessage", s: "canOpenViewOnceMessages", v: true },
 
-  { f: "view_once_save", c: "WAMediaBrowserViewController", s: "canMediaBeSaved:", v: true }
+  // The save entry in the viewer. WhatsApp decides whether to offer it by asking the viewer itself; the switch answers
+  // that question YES for the media browser (view-once) and for the status viewer, so the app's own "Save" is there in
+  // both instead of a drawn button this layer could not wire to anything (a UIControl needs a target and an action, and
+  // a script has no way to hand UIKit a method of its own). A name the build does not have shows up in the log as
+  // "not in this build" and costs nothing.
+  { f: "view_once_save", c: "WAMediaBrowserViewController", s: "canMediaBeSaved:", v: true },
+  { f: "view_once_save", c: "WAMediaBrowserViewController", s: "isMediaActionSaveEnabled", v: true },
+  { f: "view_once_save", c: "WAStatusViewerViewController", s: "canSaveStatusMedia", v: true },
+  { f: "view_once_save", c: "WAStatusViewerViewController", s: "canSaveCurrentStatus", v: true },
+  { f: "view_once_save", c: "WAStatusViewerViewController", s: "shouldShowSaveButton", v: true }
 ];
 
 // ---------------- install ----------------

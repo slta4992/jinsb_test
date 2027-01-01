@@ -64,16 +64,30 @@ NSString *clean_old_models(void) {        // nil: started
 @implementation ViewController
 @end
 
-@implementation MainViewController { UITextView *_tv; BOOL _busy; }
+// ---------------- injection without a tap ----------------
+// The tweaks live in SpringBoard's process, so every run of jinsb has to inject once before the Apps tab can do
+// anything: the Apps tab says "Tap Inject on the Log tab first" and nothing else happens. That tap is now done by
+// the app itself, a moment after it opens, so a phone that is only ever woken (or a jinsb a user opens and leaves)
+// still gets its tweaks back. The switch lives on the Inject button (long press) and is on unless it is turned off;
+// the launch argument "noauto" skips it for a run that is measured by hand.
+static NSString *const kAutoInjectKey = @"autoInject";
+static BOOL auto_inject_get(void) {
+    id v = [NSUserDefaults.standardUserDefaults objectForKey:kAutoInjectKey];
+    return v == nil ? YES : [v boolValue];                  // nothing stored yet: on
+}
+static void auto_inject_set(BOOL on) { [NSUserDefaults.standardUserDefaults setObject:@(on) forKey:kAutoInjectKey]; }
+
+@implementation MainViewController { UITextView *_tv; BOOL _busy; BOOL _autoRan; UIBarButtonItem *_injectItem; }
 - (void)viewDidLoad {
     [super viewDidLoad]; self.title = @"jinsb"; self.view.backgroundColor = UIColor.systemBackgroundColor;
     _tv = [[UITextView alloc] initWithFrame:self.view.bounds]; _tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tv.editable = NO; _tv.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular]; [self.view addSubview:_tv];
     self.navigationItem.rightBarButtonItems = @[
-        [[UIBarButtonItem alloc] initWithTitle:T(@"Inject") style:UIBarButtonItemStyleDone target:self action:@selector(inject)],
+        (_injectItem = [[UIBarButtonItem alloc] initWithTitle:T(@"Inject") style:UIBarButtonItemStyleDone target:self action:@selector(inject)]),
         [[UIBarButtonItem alloc] initWithTitle:T(@"Respring") style:UIBarButtonItemStylePlain target:self action:@selector(respring)],
         [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.and.arrow.up"] style:UIBarButtonItemStylePlain target:self action:@selector(shareLog:)],
         [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"trash"] style:UIBarButtonItemStylePlain target:self action:@selector(clean)] ];
+    [self buildInjectMenu];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:AppLogDidChange object:nil];
     // A suspended app cannot answer hooks and SpringBoard's main thread would hang in the next hooked call: without a
     // keep-alive assertion the hooks leave when the app goes to the background and come back with it.
@@ -112,6 +126,30 @@ NSString *clean_old_models(void) {        // nil: started
     UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
     share.popoverPresentationController.barButtonItem = item; [self presentViewController:share animated:YES completion:nil];
 }
+// A long press on Inject: inject now, or let the app do it by itself when it opens.
+- (void)buildInjectMenu {
+    __weak MainViewController *me = self;
+    UIAction *now = [UIAction actionWithTitle:T(@"Inject now") image:nil identifier:nil handler:^(UIAction *a) { [me inject]; }];
+    BOOL on = auto_inject_get();
+    UIAction *autoAct = [UIAction actionWithTitle:T(@"Inject when jinsb opens") image:(on ? [UIImage systemImageNamed:@"checkmark"] : nil) identifier:nil
+                                          handler:^(UIAction *a) { auto_inject_set(!on); [me buildInjectMenu]; }];
+    _injectItem.menu = [UIMenu menuWithTitle:@"" children:@[now, autoAct]];
+}
+
+// Once per run of the app, and only if the button was not pressed first: the same code the button runs.
+- (void)autoInject {
+    if (_autoRan || g_rl_ready || _busy || g_inj_local) return;
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    if ([args containsObject:@"noauto"] || [args containsObject:@"local"] || [args containsObject:@"ktest"]) return;
+    if (!auto_inject_get()) return;
+    _autoRan = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (g_rl_ready || self->_busy) return;
+        app_log("[INJ] jinsb opened: entering SpringBoard by itself (no tap)");
+        [self inject]; });
+}
+- (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; [self autoInject]; }
+
 - (void)inject {
     // A second injection into a SpringBoard whose main thread already waits on this app's hooks borrows that very
     // thread again and stops it for good: the phone freezes. Once per run of the app is all it takes.
