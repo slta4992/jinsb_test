@@ -1,7 +1,7 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "2.4",
+  "version": "2.5",
   "author": "sultan",
   "section": "Apps",
   "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, and voice-note played receipts. Each feature is its own switch and is a plain pass-through when it is off.",

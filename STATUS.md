@@ -358,3 +358,26 @@ in front of it is ours (`sultan.web.zaka1.live`).
 
 To finish later: `mkdir /var/www/sultan`, `scp -O site-sultan.tar.gz`, `deploy-site.sh sultan
 --owner $DEEPBOT_TASK_UID`, then re-point the `<code>` line in `index.html` if the final name differs.
+
+## 2027-01-01 (later) — Watusi 2.5, live at `sultan.web.zaka1.live`
+
+**Why a version bump and nothing else in the tweak.** The settings rows the user circled in red
+(`diagnostics`, and the `apps` bundle-id field under it) were already gone from 2.4: the live
+`packages/…-2.4.json` carried exactly the seven switches. What he was looking at was an installed
+2.4-or-older package on the device: `prefs_schema()` reads the *installed* package, so it keeps
+showing whatever was installed. 2.5 makes an update unambiguous — hit Update and the schema is
+re-read from the served package. Prefs, script behaviour and text: unchanged.
+
+**The requested domain is not a hosting domain.** Asked: `https://sultan.web.zaka1.live` ->
+`https://sultan.web.slta4992.live`. Checked, not assumed:
+`dig NS slta4992.live` is empty on 8.8.8.8, 1.1.1.1 and 8.8.4.4, no `A` record on the apex and no
+wildcard, and the RDAP record for the name carries no handle, no status and no nameservers — the
+name is not delegated, so nothing can be served from it. Ours is `web.zaka1.live` only
+(one `DEPLOY_OK` in this session says so). The page therefore keeps the working link; flipping it
+is a one-line change in `sultan/index.html` the day the name resolves.
+
+**Deployed and checked on the live server** (`DEPLOY_OK https://sultan.web.zaka1.live`):
+`repo.json` -> `sultan`, one package, `Watusi 2.5`, sha256 `a16e18bdd50d…`; the served package has
+7 prefs (`enabled` + the six features), no `diagnostics`, no bundle-id field, `VERSION = "2.5"`.
+
+**Checks.** `check_catalog` PASS, `test_check_catalog` 22/22, `test_watusi_script` 29/29.

@@ -30,7 +30,7 @@
 //   * the switch off puts every boolean back: the hooks stay installed and become pass-through, so WhatsApp's
 //     own behaviour returns without a relaunch. Nothing is written to disk.
 
-const VERSION = "2.4";
+const VERSION = "2.5";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
