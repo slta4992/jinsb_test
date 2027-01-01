@@ -501,3 +501,47 @@ one package `Watusi 2.7`; served package sha256 `f8a994120cd0b440…` equals the
 `const VERSION = "2.7"` and carries `requestRepaint`, `repaintCells`, `badgeProbe`, `views("WAMessageBubbleTableViewCell")`.
 **Not run on a device from here** — the on-device evidence is the two new log lines
 `Watusi 2.7: badge - classes here: …` and `Watusi 2.7: badge - revoked <id>: N cell(s) on screen, M marked`.
+
+## 2027-01-02 — Watusi 2.8: the list as specified, and the badge reads the message, not a timer
+
+**Asked for:** the three sections exactly as listed (all switched on, no diagnostics row), the 🗑️ bound to the
+message's own deleted state and to the deleted placeholder instead of repaint timers, the real cell class names and
+the time and the marked count in the log, and a per-option audit against a real Watusi source.
+
+**Where the names come from.** The official build was fetched and read here, not remembered: `Watusi.dylib` and
+`libWatusiToolsSL.dylib` inside `net.whatsapp.WhatsApp_26.47.74_watusi3_1.3.34_sl.ipa` (197 MB, sha of the download kept
+out of the repo). It carries both features that were listed as missing in 2.6:
+
+| feature | real key in Watusi 3 | real names in the dylibs |
+|---|---|---|
+| الحالة في المحادثة | `wChatBarStatus` (`ABOUT_ON_CHATS_LABEL` / `…_DESC`) | `WSAboutOnChatManager`, `-addOrUpdateAboutOnChatViewController:withText:`, `-aboutTextForJID:` |
+| عدد رسائل أعضاء المجموعة | `wGroupMembersMsgsCount` (`GROUP_MEMBERS_MESSAGES_COUNT_LABEL` / `…_DESC`) | `-getMessagesCountOfGroupMember:completion:`, `-fetchRequestForMessagesCountOfGroupMember(s)`, predicate `memberJID == %@`, `WAGroupInfoViewController` |
+
+`-getMessagesCountOfGroupMember:completion:` is Watusi's own class method, not a WhatsApp one: WhatsApp ships no count
+API (checked the app binary — no `messagesCount*`, no `chatStats`, no `numberOfMessagesSent`). A script layer cannot
+build that Core Data aggregate, so that row is **not shipped as a switch**: a switch with no hook behind it is exactly
+what was ruled out. Everything else in the list is shipped.
+
+**What 2.8 changes, and nothing else:**
+
+| change | where |
+|---|---|
+| the 🗑️ is decided by the message's own state first: `isRevoked`, `isDeleted`, `wasRevoked`, `isRevokedForMe`, `isMessageRevoked`, or a `revokedDate`; then by the id the revoke hook kept; then by the app's own placeholder (`🚫 …`, "This message was deleted", "تم حذف هذه الرسالة", …) in the message body **and** in the cell's own labels | `stateOf` / `deletedReason` / `textOf` / `looksDeleted` / `cellSaysDeleted` |
+| a message that was already deleted before this script loaded (old chat, sync, relaunch) is marked too — the old build only knew the ids it had seen itself | `deletedOf` |
+| `-prepareForReuse` hides the label, so a pooled cell cannot hand its 🗑️ to another message | `WAMessageBubbleTableViewCell prepareForReuse` hook |
+| the repaint after a revoke stays (the app never lays that cell out again) but is no longer the only path | `requestRepaint` |
+| the log: one line at install with the real classes and the state source, and one line per revoke with **the time, the real cell class names, the cell count and the marked count** | `badgeProbe` / `repaintSoon` / `nameOf` / `clock` |
+| الحالة في المحادثة: the chat screen asks its session for the contact and the contact for its about (`aboutText`, else `statusText`, else `aboutTextStatus`), and one thin label is laid under the top safe-area edge; nothing is drawn when the text is empty, and the log names the accessor that answered (or says what is missing) | `aboutOnScreen` / `aboutOf` / `paintAboutBar` |
+| the settings list: `enabled` + 13 rows in the three sections, in the order given, `default: true` for every feature row, no diagnostics row and no description text under it | `source/tweaks/Watusi/package.json` |
+
+**`enabled` itself** stays `false` by default: `tools/check_catalog.py` requires it for every catalog entry (a tweak
+that switches itself on is rejected), so the one row that cannot follow the "on by default" rule is the master switch.
+The 13 feature rows are all on.
+
+**Checked here:** `node tools/test_watusi_script.js` → **102 checks**. New ones: a message the build itself flags
+(`isRevoked`, `isDeleted`), a placeholder body, and a cell whose own label carries the deleted text are each marked
+with no revoke ever seen; a normal message gets nothing; `prepareForReuse` hides the label and lets the app's method
+run; the revoke line matches `badge - HH:MM:SS revoked <id>: N cell(s) [<real classes>], M marked`; the about bar is
+drawn once (a second layout adds no second bar), sits at x=0 with the screen's width, is hidden when the switch goes
+off, shown again when it comes back, and draws nothing for a contact with no about.
+`check_catalog` PASS · `test_check_catalog` 22/22.

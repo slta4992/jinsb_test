@@ -21,8 +21,13 @@
 //   deleted messages  WAChatStorage       -revokeIncomingMessage:triggeredByMessageWithID:onDate:outOfOrder:revokedByAdminUserJID:deferAction:
 //                     WAStatusRevokeManager -revokeIncomingStatus:senderJID:
 //                     WADecryptedMessagePayloadMessageProcessorRevoke (the older builds' gate, answered "ignore")
-//   the 🗑️ badge      WAMessageBubbleTableViewCell -layoutSubviews, plus the message id the revoke hook above saw;
-//                     the cells on screen are repainted by the script itself (the app does not redraw them)
+//   the 🗑️ badge      WAMessageBubbleTableViewCell -layoutSubviews / -prepareForReuse. The state of the message is
+//                     what decides it: the id the revoke hook above saw, or the build's own flags
+//                     (isRevoked / isDeleted / revokedDate), or the app's own "deleted" placeholder text in the
+//                     body or in the cell's labels. The cells on screen are also repainted by the script itself,
+//                     because the app never redraws a cell whose revoke was dropped.
+//   about in a chat   WAChatViewController / WAChatViewControllerNew -viewDidLayoutSubviews, reading
+//                     -chatSession -> -contact -> aboutText (statusText in older builds) and drawing one thin bar.
 //   disappearing msgs WAChatStorage       -deleteExpiredEphemeralMessages:forcedUIRefresh:completion:
 //                                         -deleteExpiredEphemeralMessageInBackgroundWithMessageID:
 //                                         -clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:
@@ -50,7 +55,7 @@
 //     (always) goes back to the method the app shipped, so WhatsApp's own behaviour returns without a relaunch.
 //     Nothing is written to disk.
 
-const VERSION = "2.7";
+const VERSION = "2.8";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
@@ -101,7 +106,8 @@ const live = {
   view_once_reopen: false,
   view_once_save: false,
   hide_status_ads: false,
-  block_calls: false
+  block_calls: false,
+  chatbar_status: false
 };
 
 function loadFlags() {
@@ -117,6 +123,7 @@ function loadFlags() {
   live.view_once_save = flag("view_once_save", true);
   live.hide_status_ads = flag("hide_status_ads", true);
   live.block_calls = flag("block_calls", true);
+  live.chatbar_status = flag("chatbar_status", true);
 }
 
 function allOff() {
@@ -136,13 +143,34 @@ const BADGE_W = 26;
 const BADGE_H = 20;
 const SWEEP_AFTER = 3;                  // repaints owed to a revoke (the cell may not exist yet at revoke time)
 
-let badgeTalk = 4;                      // log lines the badge may spend: a device log has to stay readable
+let badgeTalk = 60;                     // log lines the badge may spend: a device log has to stay readable
 let sweepLeft = 0;                      // repaints still owed
+let badgeStateSaid = "";                // which state source the install found, said once
+
+// The time of the line, so a log can be matched with what happened on the phone.
+function clock() {
+  try {
+    const d = new Date();
+    const two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+  } catch (e) { return "--:--:--"; }
+}
 
 function say(line) {
   if (badgeTalk <= 0) return;
   badgeTalk--;
-  log(LABEL + " " + VERSION + ": badge - " + line);
+  log(LABEL + " " + VERSION + ": badge - " + clock() + " " + line);
+}
+
+// The class a view really is, as its own description gives it ("<WAMessageBubbleTableViewCell: 0x...>").
+function nameOf(v) {
+  try {
+    const s = String(v);
+    const m = /^<([A-Za-z0-9_.]+)/.exec(s);
+    if (m) return m[1];
+  } catch (e) { }
+  try { return String(v["class"]()); } catch (e) { }
+  return "?";
 }
 
 // The id of a message. Current builds answer stanzaID, older ones messageID; the key object carries it as well.
@@ -212,15 +240,113 @@ function messagesOf(cell) {
   return out;
 }
 
-// The message of this cell that the other side deleted, or null.
-function revokedMessage(cell) {
+// ---------------- what "deleted" means here ----------------
+// Three sources, in this order, because the id is only known when this script saw the revoke itself:
+//   1. the build's own state of the message: isRevoked / isDeleted / wasRevoked, or a revokedDate on it;
+//   2. the id this script kept from the revoke hook;
+//   3. the app's own placeholder text: the body the build puts where the message was, and the labels of the cell.
+// A message that came in before this script was loaded (an old chat, a sync, a relaunch) is still caught by 1 and 3.
+const DELETED_TEXT = [
+  "🚫", "this message was deleted", "you deleted this message", "message was deleted", "deleted message",
+  "تم حذف هذه الرسالة", "تم حذف الرسالة", "حذفت هذه الرسالة", "حُذفت هذه الرسالة", "هذه الرسالة تم حذفها",
+  "mensaje eliminado", "message supprimé", "mensagem apagada", "messaggio eliminato"
+];
+
+function looksDeleted(text) {
+  if (!text || typeof text !== "string") return false;
+  const t = text.toLowerCase();
+  for (let i = 0; i < DELETED_TEXT.length; i++) {
+    if (t.indexOf(DELETED_TEXT[i]) >= 0) return true;
+  }
+  return false;
+}
+
+// The body a message carries, whatever this build calls it.
+function textOf(msg) {
+  if (!msg) return "";
+  const names = ["text", "body", "messageText", "displayText"];
+  for (let i = 0; i < names.length; i++) {
+    let t = null;
+    try { t = msg[names[i]](); } catch (e) { t = null; }
+    if (typeof t === "string" && t.length) return t;
+  }
+  return "";
+}
+
+// The build's own delete flags, or "" when it does not say the message is deleted.
+function stateOf(msg) {
+  if (!msg) return "";
+  const flags = ["isRevoked", "isDeleted", "wasRevoked", "isRevokedForMe", "isMessageRevoked"];
+  for (let i = 0; i < flags.length; i++) {
+    let v = null;
+    try { v = msg[flags[i]](); } catch (e) { v = null; }
+    if (v === true) return flags[i];
+  }
+  let when = null;
+  try { when = msg["revokedDate"](); } catch (e) { when = null; }
+  if (when) return "revokedDate";
+  return "";
+}
+
+// Why this message counts as deleted: "isRevoked" / "id" / "text", or "" when it does not.
+function deletedReason(msg) {
+  const state = stateOf(msg);
+  if (state) return state;
+  let id = "";
+  try { id = idOf(msg, 0); } catch (e) { id = ""; }
+  if (id && REVOKED_ID.indexOf(id) >= 0) return "id";
+  if (looksDeleted(textOf(msg))) return "text";
+  return "";
+}
+
+// The message of this cell that the other side deleted, with the reason, or null.
+function deletedOf(cell) {
   const list = messagesOf(cell);
   for (let i = 0; i < list.length; i++) {
-    let id = "";
-    try { id = idOf(list[i], 0); } catch (e) { id = ""; }
-    if (id && REVOKED_ID.indexOf(id) >= 0) return list[i];
+    const why = deletedReason(list[i]);
+    if (why) return { msg: list[i], why: why };
   }
   return null;
+}
+
+// A label of the cell that carries the app's own "deleted" placeholder - what a build shows when it has no
+// message object to hand over (or when the cell is being reused while the revoke lands).
+let LABEL_CLASS = null;
+
+function labelClass() {
+  if (LABEL_CLASS === null) {
+    try { LABEL_CLASS = cls("UILabel") || false; } catch (e) { LABEL_CLASS = false; }
+  }
+  return LABEL_CLASS;
+}
+
+function cellSaysDeleted(content) {
+  const kind = labelClass();
+  if (!kind || !content) return false;
+  let level = [];
+  try {
+    const subs = content.subviews();
+    for (let i = 0; i < subs.length; i++) level.push(subs[i]);
+  } catch (e) { return false; }
+  for (let d = 0; d < 4 && level.length; d++) {
+    const next = [];
+    for (let i = 0; i < level.length && next.length < 120; i++) {
+      const v = level[i];
+      let yes = false;
+      try { yes = !!v.isKindOfClass_(kind); } catch (e) { yes = false; }
+      if (yes) {
+        let t = null;
+        try { t = v.text(); } catch (e) { t = null; }
+        if (looksDeleted(t)) return true;
+      }
+      try {
+        const subs = v.subviews();
+        for (let j = 0; j < subs.length; j++) next.push(subs[j]);
+      } catch (e) { }
+    }
+    level = next;
+  }
+  return false;
 }
 
 // Where the bubble itself sits in the cell, so the label goes next to it and not on the text.
@@ -305,10 +431,13 @@ function paintBadge(cell) {
     if (badge) { try { badge.setHidden_(true); } catch (e) { } }
     return false;
   }
-  if (!badge && REVOKED_ID.length === 0) return false;
-  const msg = revokedMessage(cell);
+  // the message state is the first thing asked: it is the only source that also knows about a message that came
+  // in before this script was loaded. The id this script kept, and the app's own placeholder, are the backups.
+  const hit = deletedOf(cell);
+  let why = hit ? hit.why : "";
+  if (!why && cellSaysDeleted(content)) why = "cell text";
   if (!badge) {
-    if (!msg) return false;
+    if (!why) return false;
     try { badge = cls("UILabel").alloc().init(); } catch (e) { say("this build gives no label"); return false; }
     try { badge.setTag_(BADGE_TAG); } catch (e) { }
     try { badge.setText_("🗑️"); } catch (e) { }
@@ -320,24 +449,30 @@ function paintBadge(cell) {
       badge.setClipsToBounds_(true);
     } catch (e) { }
     try { content.addSubview_(badge); } catch (e) { say("the label cannot be added to the cell"); return false; }
+    if (why && why !== "id") say("marked by " + why + " (no id on the way)");
   }
-  try { badge.setFrame_(badgeRect(content, msg)); } catch (e) { }
-  try { badge.setHidden_(!msg); } catch (e) { }
-  if (msg) { try { content.bringSubviewToFront_(badge); } catch (e) { } }
-  return !!msg;
+  try { badge.setFrame_(badgeRect(content, hit ? hit.msg : null)); } catch (e) { }
+  try { badge.setHidden_(!why); } catch (e) { }
+  if (why) { try { content.bringSubviewToFront_(badge); } catch (e) { } }
+  return !!why;
 }
 
 // The cells on screen, marked or unmarked: what the app itself would not redraw after a dropped revoke.
+// Answers [how many, how many marked, which cell classes they really are].
 function repaintCells() {
   let cells = [];
   try { cells = views("WAMessageBubbleTableViewCell") || []; } catch (e) { cells = []; }
   let hit = 0;
+  const kinds = [];
   for (let i = 0; i < cells.length; i++) {
+    let n = "?";
+    try { n = nameOf(cells[i]); } catch (e) { n = "?"; }
+    if (kinds.indexOf(n) < 0) kinds.push(n);
     let drew = false;
     try { drew = paintBadge(cells[i]); } catch (e) { drew = false; }
     if (drew) hit++;
   }
-  return [cells.length, hit];
+  return [cells.length, hit, kinds.join(", ") || "none"];
 }
 
 // The revoke arrives on the app's own messaging thread, so the cells are not touched from inside that call: one
@@ -352,7 +487,7 @@ function requestRepaint(id) {
 
 function repaintSoon() {
   const r = repaintCells();
-  say("revoked " + (lastRevoke || "?") + ": " + r[0] + " cell(s) on screen, " + r[1] + " marked");
+  say("revoked " + (lastRevoke || "?") + ": " + r[0] + " cell(s) [" + r[2] + "], " + r[1] + " marked");
 }
 
 // The few repaints a revoke owes: the cell for that message may only be built after the revoke came in.
@@ -364,14 +499,90 @@ function badgeSweep() {
 
 // Which of the classes the badge reads are in this build of WhatsApp - one line, so the next log says it.
 function badgeProbe() {
-  const names = ["WAMessageBubbleTableViewCell", "WAMessageContainerView", "WAMessageContainerHostingView"];
+  const names = ["WAMessageBubbleTableViewCell", "WAMessageContainerView", "WAMessageContainerHostingView", "WAMessage"];
   const have = [], miss = [];
   for (let i = 0; i < names.length; i++) {
     let k = null;
     try { k = cls(names[i]); } catch (e) { k = null; }
     (k ? have : miss).push(names[i]);
   }
-  return "classes here: " + (have.join(", ") || "none") + (miss.length ? "; missing: " + miss.join(", ") : "");
+  return "cells here: " + (have.join(", ") || "none")
+    + (miss.length ? "; missing: " + miss.join(", ") : "")
+    + "; state read from the message itself (isRevoked / isDeleted / revokedDate) then its id, then the deleted text";
+}
+
+// ---------------- the about bar in a chat ----------------
+// Watusi 3 1.3.34 calls this "About on chats" (its switch is wChatBarStatus). The bar is drawn by this script: the
+// chat screen is asked for its session, the session for its contact, the contact for its about text, and a thin
+// label is laid under the screen's own top edge. Nothing is asked while the switch is off, and a build that does
+// not answer one of the three names says so in the log instead of drawing an empty bar.
+const CHATBAR_TAG = 0x57544342;          // "WTCB"
+const CHATBAR_H = 18;
+let barTalk = 8;
+let barSaid = "";                       // which accessor answered, said once
+
+function barSay(line) {
+  if (barTalk <= 0) return;
+  barTalk--;
+  log(LABEL + " " + VERSION + ": about bar - " + clock() + " " + line);
+}
+
+// The about text of a contact, whichever name this build gives it.
+function aboutOf(contact) {
+  if (!contact) return "";
+  const names = ["aboutText", "statusText", "aboutTextStatus", "about"];
+  for (let i = 0; i < names.length; i++) {
+    let t = null;
+    try { t = contact[names[i]](); } catch (e) { t = null; }
+    if (typeof t === "string" && t.length) {
+      if (barSaid !== names[i]) { barSaid = names[i]; barSay("contact " + names[i] + " answers"); }
+      return t;
+    }
+  }
+  return "";
+}
+
+function aboutOnScreen(vc) {
+  let session = null;
+  try { session = vc.chatSession(); } catch (e) { session = null; }
+  if (!session) return "";
+  let contact = null;
+  try { contact = session.contact(); } catch (e) { contact = null; }
+  return aboutOf(contact);
+}
+
+function paintAboutBar(vc) {
+  let view = null;
+  try { view = vc.view(); } catch (e) { return; }
+  if (!view) return;
+  let bar = null;
+  try { bar = view.viewWithTag_(CHATBAR_TAG); } catch (e) { bar = null; }
+  let text = "";
+  if (live.chatbar_status) { try { text = aboutOnScreen(vc) || ""; } catch (e) { text = ""; } }
+  if (!live.chatbar_status || !text) {
+    if (bar) { try { bar.setHidden_(true); } catch (e) { } }
+    return;
+  }
+  if (!bar) {
+    try { bar = cls("UILabel").alloc().init(); } catch (e) { barSay("this build gives no label"); return; }
+    try { bar.setTag_(CHATBAR_TAG); } catch (e) { }
+    try { bar.setNumberOfLines_(1); } catch (e) { }
+    try { bar.setFont_(cls("UIFont").systemFontOfSize_(12)); } catch (e) { }
+    try { bar.setTextAlignment_(1); } catch (e) { }         // centred
+    try {
+      bar.setBackgroundColor_(cls("UIColor").colorWithWhite_alpha_(0, 0.05));
+      bar.setClipsToBounds_(true);
+    } catch (e) { }
+    try { view.addSubview_(bar); } catch (e) { barSay("the bar cannot be added to the chat screen"); return; }
+    if (barSaid !== "drawn") { barSaid = "drawn"; barSay("drawn on " + nameOf(vc)); }
+  }
+  let w = 320, top = 0;
+  try { const b = view.bounds(); w = Number(b[2]) || w; } catch (e) { }
+  try { const s = view.safeAreaInsets(); top = Number(s[0]) || 0; } catch (e) { top = 0; }
+  try { bar.setFrame_([0, top, w, CHATBAR_H]); } catch (e) { }
+  try { bar.setText_(String(text).slice(0, 90)); } catch (e) { }
+  try { bar.setHidden_(false); } catch (e) { }
+  try { view.bringSubviewToFront_(bar); } catch (e) { }
 }
 
 // ---------------- the hook bodies ----------------
@@ -454,6 +665,27 @@ function body(p) {
       return result;
     };
   }
+  if (p.k === "badgeReuse") {
+    // the cell goes back to the pool: the label is hidden before another message can inherit it
+    return function () {
+      const a = Array.prototype.slice.call(arguments);
+      let content = null;
+      try { content = a[0].contentView(); } catch (e) { content = null; }
+      if (content) {
+        try { const b = content.viewWithTag_(BADGE_TAG); if (b) b.setHidden_(true); } catch (e) { }
+      }
+      return restore(a[1], a.slice(2));
+    };
+  }
+  if (p.k === "chatbar") {
+    // after the chat screen laid itself out, the about bar is put under its top edge (or hidden when off)
+    return function () {
+      const a = Array.prototype.slice.call(arguments);
+      const result = restore(a[1], a.slice(2));
+      try { paintAboutBar(a[0]); } catch (e) { }
+      return result;
+    };
+  }
   if (p.k === "remember") {
     // the same drop as "drop", and the id of the message is kept on the way - the badge is drawn from it.
     // The app never redraws that cell after a dropped revoke, so the cells on screen are repainted from here.
@@ -509,6 +741,7 @@ const PLAN = [
 
   // the 🗑️ next to a message the other side deleted
   { f: "trash_mark", c: "WAMessageBubbleTableViewCell", s: "layoutSubviews", k: "badge" },
+  { f: "trash_mark", c: "WAMessageBubbleTableViewCell", s: "prepareForReuse", k: "badgeReuse" },
 
   // disappearing messages that stay
   { f: "keep_ephemeral", c: "WAChatStorage", s: "deleteExpiredEphemeralMessages:forcedUIRefresh:completion:", k: "drop" },
@@ -531,7 +764,11 @@ const PLAN = [
   { f: "hide_status_ads", c: "WAStatusViewerViewController", s: "initWithStatus:initialStatusInfo:statusInfoItems:chainedStatusInfoItems:prebuiltSections:autoAdvanceChatSession:fromOrigin:originIndex:disableAds:shownFromStatusDetailScreen:behaviorConfig:userContext:", k: "argyes", i: 8 },
 
   // incoming calls
-  { f: "block_calls", c: "WACallManager", s: "reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:totalGroupParticipantCount:callID:groupJID:isVideo:isGroupCall:isCallLinkCall:isCAPICall:isParticipantCoexUser:forceToReport:isVoiceChat:", k: "drop" }
+  { f: "block_calls", c: "WACallManager", s: "reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:totalGroupParticipantCount:callID:groupJID:isVideo:isGroupCall:isCallLinkCall:isCAPICall:isParticipantCoexUser:forceToReport:isVoiceChat:", k: "drop" },
+
+  // the contact's about ("نبذة") in a thin bar on the chat screen
+  { f: "chatbar_status", c: "WAChatViewController", s: "viewDidLayoutSubviews", k: "chatbar" },
+  { f: "chatbar_status", c: "WAChatViewControllerNew", s: "viewDidLayoutSubviews", k: "chatbar" }
 ];
 
 // ---------------- the constants ----------------

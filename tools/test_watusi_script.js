@@ -59,7 +59,9 @@ const BUILD = {
     "revokeIncomingWAStatusMessage:senderJID:isFromMe:userContext:",
     "shouldQuietlyIgnoreDisallowedRevokeMessageStanza:input:messageToRevoke:messageRevocationSignal:revokeTooOld:revokePayment:pollAddOptionRevoke:"
   ],
-  "WAMessageBubbleTableViewCell": ["layoutSubviews"],
+  "WAMessageBubbleTableViewCell": ["layoutSubviews", "prepareForReuse"],
+  "WAChatViewController": ["viewDidLayoutSubviews"],
+  "WAChatViewControllerNew": ["viewDidLayoutSubviews"],
   "WAMultiSendMediaItemQuality": ["imageMaximumEdge"],
   "WAABProperties": [
     "image_max_edge",
@@ -114,6 +116,7 @@ function fakeView(opts) {
     setHidden_: (h) => { v._hidden = h; },
     setTag_: (t) => { v._tag = t; },
     setText_: (t) => { v._text = t; },
+    text: () => v._text,
     setNumberOfLines_: () => {},
     setFont_: () => {},
     setBackgroundColor_: () => {},
@@ -134,11 +137,19 @@ function fakeCell(ids, opts) {
     b.bounds = () => [0, 0, o.bubble[2], o.bubble[3]];
     content._subviews.push(b);
   }
-  const messages = ids.map((id) => ({
-    stanzaID: () => id,
-    isFromMe: () => (o.from === undefined ? true : o.from)
-  }));
-  const cell = { contentView: () => content, _messages: messages };
+  const messages = ids.map((id) => {
+    const m = {
+      stanzaID: () => id,
+      isFromMe: () => (o.from === undefined ? true : o.from)
+    };
+    if (o.state) m[o.state] = () => true;      // the build's own "this message was deleted" flag
+    if (o.text) m.text = () => o.text;         // the body the build puts where the message was
+    return m;
+  });
+  const cell = {
+    contentView: () => content, _messages: messages,
+    toString: () => "<WAMessageBubbleTableViewCell: 0x1>"
+  };
   const source = o.source || "cellData";
   if (source === "cellData") cell.cellData = () => ({ messages: () => messages });
   if (source === "focused") cell.focusedMessage = () => messages[0] || null;
@@ -152,14 +163,19 @@ function run(build) {
   const prefs = {
     enabled: true, no_read_receipts: true, no_status_view: true, no_presence: true, no_typing: true,
     anti_revoke: true, trash_mark: true, keep_ephemeral: true, hd_always: true,
-    view_once_reopen: true, view_once_save: true, hide_status_ads: true, block_calls: true
+    view_once_reopen: true, view_once_save: true, hide_status_ads: true, block_calls: true,
+    chatbar_status: true
   };
   const state = { hooks: [], consts: [], logs: [], switchFn: null, prefsFn: null, missing: [], cells: [], timers: [], afters: [] };
   const registry = build || BUILD;
 
   function cls(name) {
     if (name === "NSBundle") return { mainBundle: () => ({ bundleIdentifier: () => "net.whatsapp.WhatsApp" }) };
-    if (name === "UILabel") return { alloc: () => ({ init: () => fakeView() }) };
+    if (name === "UILabel") {
+      const label = { alloc: () => ({ init: () => fakeView({ kind: "UILabel" }) }) };
+      label.__class = "UILabel";
+      return label;
+    }
     if (name === "UIFont") return { systemFontOfSize_: () => ({}) };
     if (name === "UIColor") return { clearColor: () => ({}), colorWithWhite_alpha_: () => ({}) };
     // the two bubble classes exist in a build that has them; `views` hands the cells of the chat table over
@@ -235,7 +251,7 @@ function check(name, ok, detail) {
   check("the constants went in too", state.consts.length > 0, String(state.consts.length));
   check("every switch of the settings page is wired to at least one hook or constant",
         ["no_read_receipts", "no_status_view", "no_presence", "no_typing", "anti_revoke", "trash_mark", "keep_ephemeral",
-         "hd_always", "view_once_reopen", "view_once_save", "hide_status_ads", "block_calls"]
+         "hd_always", "view_once_reopen", "view_once_save", "hide_status_ads", "block_calls", "chatbar_status"]
           .every((f) => state.logs.some((l) => l.indexOf(f + " <- ") >= 0)),
         state.logs.filter((l) => l.indexOf(" <- ") >= 0).join(" / "));
 }
@@ -339,7 +355,7 @@ function check(name, ok, detail) {
 {
   const { state, prefs } = run();
   check("the install names which badge classes this build has",
-        state.logs.some((l) => l.indexOf("badge - classes here: WAMessageBubbleTableViewCell") >= 0), state.logs.join(" / "));
+        state.logs.some((l) => /badge - \d\d:\d\d:\d\d cells here: WAMessageBubbleTableViewCell/.test(l)), state.logs.join(" / "));
 
   const revoke = hookOf(state, "WAChatStorage", REVOKE);
   const cellOnScreen = fakeCell(["keep-1"], { from: true, bubble: [200, 10, 100, 40] });
@@ -568,6 +584,96 @@ function check(name, ok, detail) {
   state.switchFn(false);
   check("with the entry off the call is reported again",
         callHook(call, ["jid", [], null, null, 0, "call", null, false, false, false, false, false, false, false]).called === true);
+}
+
+// ---------------------------------------------------------------- 14b. the badge follows the message state
+// The complaint this section pins down: the label was tied to repaint timers, so a message that was already
+// deleted (an old chat, a sync, a relaunch) stayed bare. The state of the message now decides first.
+{
+  const { state } = run();
+  const layout = hookOf(state, "WAMessageBubbleTableViewCell", "layoutSubviews");
+
+  const fresh = fakeCell(["old-1"], { state: "isRevoked" });
+  layout.fn(fresh.cell, () => {});
+  check("a message the build itself flags as revoked is marked, with no revoke seen",
+        fresh.content._subviews.filter((x) => x._tag !== 0).length === 1,
+        JSON.stringify(fresh.content._subviews.map((x) => x._text)));
+  check("the log names the source that marked it",
+        state.logs.some((l) => l.indexOf("marked by isRevoked") >= 0), state.logs.join(" / "));
+
+  const flagged = fakeCell(["old-2"], { state: "isDeleted" });
+  layout.fn(flagged.cell, () => {});
+  check("isDeleted marks it too", flagged.content._subviews.filter((x) => x._tag !== 0).length === 1);
+
+  const body = fakeCell(["old-3"], { text: "🚫 This message was deleted" });
+  layout.fn(body.cell, () => {});
+  check("the app's own placeholder body marks it", body.content._subviews.filter((x) => x._tag !== 0).length === 1);
+
+  const arabic = fakeCell([], { source: "none" });
+  const label = fakeView({ kind: "UILabel" });
+  label.setText_("تم حذف هذه الرسالة");
+  arabic.content.addSubview_(label);
+  layout.fn(arabic.cell, () => {});
+  check("a cell whose own label carries the deleted text is marked",
+        arabic.content._subviews.filter((x) => x._tag !== 0).length === 1,
+        JSON.stringify(arabic.content._subviews.map((x) => x._text)));
+
+  const kept = fakeCell(["keep-plain"]);
+  layout.fn(kept.cell, () => {});
+  check("a normal message gets nothing", kept.content._subviews.filter((x) => x._tag !== 0).length === 0);
+
+  // a cell that goes back to the pool must not carry the mark to another message
+  const reuse = hookOf(state, "WAMessageBubbleTableViewCell", "prepareForReuse");
+  reuse.fn(fresh.cell, () => {});
+  const badge = fresh.content._subviews.filter((x) => x._tag !== 0)[0];
+  check("prepareForReuse hides the label", !!badge && badge._hidden === true, badge && String(badge._hidden));
+  check("prepareForReuse lets the app's own method run", callHook(reuse, [fresh.cell]).called === true);
+
+  // the line a device log gives: the time, the real cell class and how many were marked
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  state.cells = [fakeCell(["clock-1"]).cell];
+  callHook(revoke, [{ stanzaID: () => "clock-1" }, "x", null, false, null, null]);
+  state.afters[state.afters.length - 1].fn();
+  const line = state.logs.filter((l) => l.indexOf("revoked clock-1") >= 0)[0] || "";
+  check("the revoke line carries the time, the cell classes and the marked count",
+        /badge - \d\d:\d\d:\d\d revoked clock-1: 1 cell\(s\) \[.+\], 1 marked/.test(line), line);
+}
+
+// ---------------------------------------------------------------- 14c. the about bar in a chat
+{
+  const { state, prefs } = run();
+  const h = hookOf(state, "WAChatViewController", "viewDidLayoutSubviews");
+  const view = fakeView({ width: 390, height: 800 });
+  const vc = {
+    view: () => view,
+    chatSession: () => ({ contact: () => ({ aboutText: () => "من لا يشكر الناس لا يشكر الله" }) })
+  };
+  h.fn(vc, () => {});
+  const bar = view._subviews.filter((x) => x._text)[0];
+  check("the about of the contact is drawn on the chat screen", !!bar, JSON.stringify(view._subviews.map((x) => x._text)));
+  check("the bar is under the screen's top edge", !!bar && bar._frame[0] === 0 && bar._frame[2] === 390, bar && JSON.stringify(bar._frame));
+  check("the bar is visible", !!bar && bar._hidden === false, bar && String(bar._hidden));
+  check("the log names the accessor that answered",
+        state.logs.some((l) => l.indexOf("about bar - ") >= 0 && l.indexOf("contact aboutText answers") >= 0), state.logs.join(" / "));
+
+  h.fn(vc, () => {});
+  check("a second layout does not add a second bar", view._subviews.filter((x) => x._text).length === 1);
+
+  prefs.chatbar_status = false;
+  state.prefsFn();
+  h.fn(vc, () => {});
+  check("switching it off hides the bar", !!bar && bar._hidden === true, bar && String(bar._hidden));
+
+  prefs.chatbar_status = true;
+  state.prefsFn();
+  h.fn(vc, () => {});
+  check("switching it back on shows it again", !!bar && bar._hidden === false);
+
+  // a contact without an about: nothing is drawn, nothing is thrown
+  const empty = fakeView();
+  const vc2 = { view: () => empty, chatSession: () => ({ contact: () => ({}) }) };
+  h.fn(vc2, () => {});
+  check("a contact with no about draws nothing", empty._subviews.length === 0, String(empty._subviews.length));
 }
 
 // ---------------------------------------------------------------- 15. a build that is missing names
