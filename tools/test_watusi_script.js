@@ -82,6 +82,8 @@ const BUILD = {
     "isViewOnceOpened",
     "canOpenViewOnceMessages"
   ],
+  "WATextMessageSliceModelSnapshot": ["isForward", "isFrequentlyForwarded", "isEdited"],
+  "WAMessagePresenterHelper": ["areMessagesWithinForwardLimit:", "forwardLimit"],
   "WACallManager": [
     "reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:totalGroupParticipantCount:callID:groupJID:isVideo:isGroupCall:isCallLinkCall:isCAPICall:isParticipantCoexUser:forceToReport:isVoiceChat:"
   ]
@@ -165,7 +167,8 @@ function run(build) {
     enabled: true, no_read_receipts: true, no_delivery_receipts: true, no_played_receipts: true,
     no_status_view: true, no_presence: true, no_typing: true,
     anti_revoke: true, trash_mark: true, keep_ephemeral: true, hd_always: true,
-    view_once_reopen: true, hide_status_ads: true, block_calls: true, chatbar_status: true
+    view_once_reopen: true, hide_status_ads: true, block_calls: true, chatbar_status: true,
+    hide_forwarded: true, hide_edited: true, unlimited_forward: true
   };
   const state = { hooks: [], consts: [], logs: [], switchFn: null, prefsFn: null, missing: [], cells: [], timers: [], afters: [] };
   const registry = build || BUILD;
@@ -262,7 +265,8 @@ function check(name, ok, detail) {
   check("every switch of the settings page is wired to at least one hook or constant",
         ["no_read_receipts", "no_delivery_receipts", "no_played_receipts", "no_status_view", "no_presence", "no_typing",
          "anti_revoke", "trash_mark", "keep_ephemeral",
-         "hd_always", "view_once_reopen", "hide_status_ads", "block_calls", "chatbar_status"]
+         "hd_always", "view_once_reopen", "hide_status_ads", "block_calls", "chatbar_status",
+         "hide_forwarded", "hide_edited", "unlimited_forward"]
           .every((f) => state.logs.some((l) => l.indexOf(f + " <- ") >= 0)),
         state.logs.filter((l) => l.indexOf(" <- ") >= 0).join(" / "));
 }
@@ -775,6 +779,54 @@ function check(name, ok, detail) {
         state.hooks.length === 0 && state.consts.length === 0 &&
         state.logs.some((l) => l.indexOf("0 of " + BUILD_NAMES) >= 0),
         state.logs.join(" / "));
+}
+
+// ---------------------------------------------------------------- 17. the 3.1 labels and the forward gate
+// The three label flags are read by the drawing code of a text slice's snapshot; answering NO leaves the message
+// alone and only the word is not drawn. The forward gate is a yes/no question plus the number behind it.
+{
+  const { state, prefs } = run();
+
+  const fwd = hookOf(state, "WATextMessageSliceModelSnapshot", "isForward");
+  const many = hookOf(state, "WATextMessageSliceModelSnapshot", "isFrequentlyForwarded");
+  const edited = hookOf(state, "WATextMessageSliceModelSnapshot", "isEdited");
+  check("forwarded label: on answers NO and never reaches the app", (() => {
+    const r = callHook(fwd, []); return r.called === false && r.value === false;
+  })(), JSON.stringify(callHook(fwd, [])));
+
+  prefs.hide_forwarded = false;
+  state.prefsFn();
+  const off = callHook(fwd, []);
+  check("forwarded label: off lets the app answer", off.called === true && off.value === 1, JSON.stringify(off));
+
+  prefs.hide_forwarded = true; state.prefsFn();
+  check("forwarded-many label: on answers NO", callHook(many, []).value === false);
+  check("edited label: on answers NO", callHook(edited, []).value === false);
+
+  const gate = hookOf(state, "WAMessagePresenterHelper", "areMessagesWithinForwardLimit:");
+  const limit = hookOf(state, "WAMessagePresenterHelper", "forwardLimit");
+  const g = callHook(gate, [[]]);
+  check("forward gate: on answers YES without asking the app", g.called === false && g.value === true, JSON.stringify(g));
+  const l = callHook(limit, []);
+  check("forward limit: on answers a large number", l.called === false && l.value === 1000, JSON.stringify(l));
+
+  prefs.unlimited_forward = false;
+  state.prefsFn();
+  const g2 = callHook(gate, [[]]);
+  const l2 = callHook(limit, []);
+  check("forward gate: off is a plain pass-through", g2.called === true && g2.value === 1, JSON.stringify(g2));
+  check("forward limit: off is a plain pass-through", l2.called === true && l2.value === 1, JSON.stringify(l2));
+
+  // a build without the snapshot class: the switches must not pretend, they must be named in the log
+  const partial = Object.assign({}, BUILD);
+  delete partial.WATextMessageSliceModelSnapshot;
+  delete partial.WAMessagePresenterHelper;
+  const p = run(partial);
+  check("a build without the label class names the three names instead of installing nothing quietly",
+        p.state.logs.some((l) => l.indexOf("not in this build") >= 0 && l.indexOf("isForward") >= 0),
+        p.state.logs.join(" / "));
+  check("and the switches that lost their hooks are not reported as installed",
+        p.state.logs.every((l) => l.indexOf("hide_forwarded <- ") < 0 && l.indexOf("unlimited_forward <- ") < 0));
 }
 
 if (VERBOSE) {

@@ -52,6 +52,12 @@
 //   incoming calls    WACallManager       -reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:
 //                                         totalGroupParticipantCount:callID:groupJID:isVideo:isGroupCall:isCallLinkCall:
 //                                         isCAPICall:isParticipantCoexUser:forceToReport:isVoiceChat:
+//   labels (3.1)      WATextMessageSliceModelSnapshot -isForward / -isFrequentlyForwarded / -isEdited. The "Forwarded"
+//                     and "Edited" words are drawn from this snapshot, so answering NO leaves the message itself alone.
+//                     (The class and the three selectors were read out of the WhatsApp 26.47 binary, not guessed.)
+//   forward limit     WAMessagePresenterHelper -areMessagesWithinForwardLimit: / -forwardLimit (a category). The gate
+//     (3.1)           answers YES and the limit answers 1000, so the "five chats" stop is not taken. Nothing else in
+//                     the forward path is touched.
 //
 // Rules it keeps, so it can never leave WhatsApp worse than it found it:
 //   * nothing runs unless the entry is switched on and the app is one of TARGET_APPS;
@@ -61,7 +67,7 @@
 //     (always) goes back to the method the app shipped, so WhatsApp's own behaviour returns without a relaunch.
 //     Nothing is written to disk.
 
-const VERSION = "3.0";
+const VERSION = "3.1";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
@@ -114,7 +120,10 @@ const live = {
   view_once_reopen: false,
   hide_status_ads: false,
   block_calls: false,
-  chatbar_status: false
+  chatbar_status: false,
+  hide_forwarded: false,
+  hide_edited: false,
+  unlimited_forward: false
 };
 
 function loadFlags() {
@@ -132,6 +141,9 @@ function loadFlags() {
   live.hide_status_ads = flag("hide_status_ads", true);
   live.block_calls = flag("block_calls", true);
   live.chatbar_status = flag("chatbar_status", true);
+  live.hide_forwarded = flag("hide_forwarded", true);
+  live.hide_edited = flag("hide_edited", true);
+  live.unlimited_forward = flag("unlimited_forward", true);
 }
 
 function allOff() {
@@ -621,6 +633,14 @@ function body(p) {
       return restore(a[1], a.slice(2));
     };
   }
+  if (p.k === "yes") {
+    // a method that answers a value and the answer means "allowed" (the forward-limit question)
+    return function () {
+      const a = Array.prototype.slice.call(arguments);
+      if (live[feature]) return true;
+      return restore(a[1], a.slice(2));
+    };
+  }
   if (p.k === "keep") {
     return function () {
       const a = Array.prototype.slice.call(arguments);
@@ -789,7 +809,19 @@ const PLAN = [
 
   // the contact's about ("نبذة") in a thin bar on the chat screen
   { f: "chatbar_status", c: "WAChatViewController", s: "viewDidLayoutSubviews", k: "chatbar" },
-  { f: "chatbar_status", c: "WAChatViewControllerNew", s: "viewDidLayoutSubviews", k: "chatbar" }
+  { f: "chatbar_status", c: "WAChatViewControllerNew", s: "viewDidLayoutSubviews", k: "chatbar" },
+
+  // 3.1 - labels on the message the other side does not need to see, and the forward limit.
+  // The three label flags live on the snapshot the text slice is drawn from (the class was read out of the
+  // WhatsApp 26.47 binary itself, not guessed), so switching them answers the drawing code and touches nothing else.
+  { f: "hide_forwarded", c: "WATextMessageSliceModelSnapshot", s: "isForward", k: "no" },
+  { f: "hide_forwarded", c: "WATextMessageSliceModelSnapshot", s: "isFrequentlyForwarded", k: "no" },
+  { f: "hide_edited", c: "WATextMessageSliceModelSnapshot", s: "isEdited", k: "no" },
+
+  // the "you can only forward to 5 chats" gate: the presenter asks whether the selection is inside the limit and
+  // reads the limit itself. Both are on WAMessagePresenterHelper (a category), both are in this build.
+  { f: "unlimited_forward", c: "WAMessagePresenterHelper", s: "areMessagesWithinForwardLimit:", k: "yes" },
+  { f: "unlimited_forward", c: "WAMessagePresenterHelper", s: "forwardLimit", k: "num", v: 1000 }
 ];
 
 // ---------------- the constants ----------------

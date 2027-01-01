@@ -1,13 +1,13 @@
 {
  "name": "sultan",
- "description": "Watusi 3.0 for WhatsApp — every feature its own switch, one entry.",
+ "description": "Watusi 3.1 for WhatsApp — every feature its own switch, one entry.",
  "packages": [
   {
    "id": "org.jinsb.watusi",
    "name": "Watusi",
-   "version": "3.0",
+   "version": "3.1",
    "author": "sultan",
-   "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, and the contact's about in a bar on the chat screen. Each feature is its own switch and is a plain pass-through when it is off. 3.0 ships only what was confirmed in the device log: the save entry and the four alternate names are gone.",
+   "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, the contact's about in a bar on the chat screen, the «Forwarded» and «Edited» labels hidden, and forwarding without the five-chat limit. Each feature is its own switch and is a plain pass-through when it is off. 3.1 adds the two label switches and the forward gate on top of the 3.0 list, which ships only what the device log confirmed: the save entry and the four alternate names are gone.",
    "section": "Apps",
    "app": "net.whatsapp.WhatsApp",
    "filter_targets": [
@@ -18,8 +18,8 @@
    ],
    "ref_id": "com.fouadraheb.watusi3",
    "ref_version": "1.3.34",
-   "file": "packages/org.jinsb.watusi-3.0.json",
-   "sha256": "a7e2ed4598d3bf1c5385bb1f1d444ef48d18fea15a5ed2939ba05d26a6cf8905"
+   "file": "packages/org.jinsb.watusi-3.1.json",
+   "sha256": "4e070006a036fb3c7247952a25f1134b644f6355f758e67e8b48e612857019e1"
   }
  ],
  "icon": "icon.png"

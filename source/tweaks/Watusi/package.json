@@ -1,10 +1,10 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "3.0",
+  "version": "3.1",
   "author": "sultan",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, and the contact's about in a bar on the chat screen. Each feature is its own switch and is a plain pass-through when it is off. 3.0 ships only what was confirmed in the device log: the save entry and the four alternate names are gone.",
+  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, the contact's about in a bar on the chat screen, the «Forwarded» and «Edited» labels hidden, and forwarding without the five-chat limit. Each feature is its own switch and is a plain pass-through when it is off. 3.1 adds the two label switches and the forward gate on top of the 3.0 list, which ships only what the device log confirmed: the save entry and the four alternate names are gone.",
   "prefs": [
     {
       "key": "enabled",
@@ -107,6 +107,27 @@
     {
       "key": "chatbar_status",
       "title": "الحالة في المحادثة (يعرض «نبذة» جهة الاتصال في شريط صغير أعلى الدردشة)",
+      "kind": "switch",
+      "default": true,
+      "group": "إخفاء ومكالمات وأخرى"
+    },
+    {
+      "key": "hide_forwarded",
+      "title": "إخفاء كلمة «تم التحويل» على الرسالة (Forwarded)",
+      "kind": "switch",
+      "default": true,
+      "group": "إخفاء ومكالمات وأخرى"
+    },
+    {
+      "key": "hide_edited",
+      "title": "إخفاء كلمة «تم التعديل» على الرسالة (Edited)",
+      "kind": "switch",
+      "default": true,
+      "group": "إخفاء ومكالمات وأخرى"
+    },
+    {
+      "key": "unlimited_forward",
+      "title": "إرسال الرسالة لأي عدد من المحادثات (بدون حد 5 محادثات)",
       "kind": "switch",
       "default": true,
       "group": "إخفاء ومكالمات وأخرى"
