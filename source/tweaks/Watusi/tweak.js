@@ -67,7 +67,15 @@
 //     (always) goes back to the method the app shipped, so WhatsApp's own behaviour returns without a relaunch.
 //     Nothing is written to disk.
 
-const VERSION = "3.1";
+// 3.2-diag.1 is a DIAGNOSTIC build, not a feature build. Every switch, every class and every hook body is the same
+// as 3.1; the difference is the `diag -` lines it writes through the same log() the rest of this script uses, which
+// say what actually happens on a delete and on a cell layout: whether the revoke hook is entered at all and with a
+// message in hand, which id that message gives up, which class the cells really are, which of the cell's selectors
+// this build answers, and every ❌ label added, re-shown, hidden or removed - with the reason when it cannot be done.
+// Nothing is written to disk, no manual inject is asked for, the load mode stays Stay without jinsb / Keep loaded,
+// and the ALWAYS table (the save entry) is untouched. The DIAG block and its call sites go away in the next normal
+// build; nothing else has to change with them.
+const VERSION = "3.2-diag.1";
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
 const TARGET_APPS = [
@@ -184,6 +192,158 @@ function say(line) {
   if (badgeTalk <= 0) return;
   badgeTalk--;
   log(LABEL + " " + VERSION + ": badge - " + clock() + " " + line);
+}
+
+// ---------------- 3.2-diag.1: the temporary diagnostic lines ----------------
+// Why these exist: on WhatsApp 26.49.75 a delete left no line in the log at all and no ❌ on the message, while the
+// message itself stayed. A silence like that can come from three places that look identical from a phone, and this
+// build is here to tell them apart in one run:
+//   1. the revoke hook is not entered (the selector moved to another class) - nothing else would ever run;
+//   2. the hook is entered but hands over no message, or a message with no id this build recognises - the id the
+//      badge follows is then empty and the repaint is never asked for, which is exactly "no line, no mark";
+//   3. the id is fine but the cell class or its selectors moved - the mark is then drawn nowhere.
+// So: a line at every revoke (found / not found, the id and how it was read), a line naming the classes and asking
+// each of them for layoutSubviews / prepareForReuse, and a line at every label that is added, re-shown, hidden or
+// removed, with the reason when it cannot be done. The budget keeps a device log readable; the lines that matter
+// (revoke, add, the class probe) are the first to be spent.
+const DIAG = true;                      // (this whole block and its call sites are the diagnostic build)
+const DIAG_SAY = 400;                   // lines this build may spend on diag
+let diagLeft = DIAG_SAY;
+let diagRewound = false;                // the "budget is out" line is said once
+let layoutSeen = 0;                     // cells laid out while the badge had nothing to mark
+let layoutSpoken = 0;                   // how many of those were written (the first few, then every 40th)
+let watchLeft = 30;                     // cell probes the sweep may do (0.6 s apart, so about 18 s of them)
+let watchLast = "";                     // the last cell picture, so an unchanged screen is not written twice
+let watchProbed = false;                // the class table is written once, then only the screen picture changes
+
+function diagLine(tag, text) {
+  if (!DIAG) return;
+  if (diagLeft <= 0) {
+    if (diagRewound) return;
+    diagRewound = true;
+    log(LABEL + " " + VERSION + ": diag - " + clock() + " [budget] no more diag lines this run (" + DIAG_SAY + ")");
+    return;
+  }
+  diagLeft--;
+  log(LABEL + " " + VERSION + ": diag - " + clock() + " [" + tag + "] " + (text === undefined || text === null ? "" : String(text)));
+}
+
+function short(v, n) {
+  let s = "";
+  try { s = (v === null || v === undefined) ? "" : String(v); } catch (e) { s = ""; }
+  const max = n || 30;
+  return s.length > max ? s.slice(0, max) + "…" : s;
+}
+
+// Does this class answer this selector? Three answers, like hasMethod: yes / no / cannot be asked.
+function sel(cname, sname) {
+  const k = realClass(cname);
+  if (!k) return "class absent";
+  let yes = null;
+  try { yes = k.instancesRespondToSelector_(sname); } catch (e) { yes = null; }
+  if (yes === null || yes === undefined) return "cannot be asked";
+  return (yes === true || Number(yes) === 1) ? "yes" : "no";
+}
+
+// The id of a message and where it came from, so a build that stopped answering one name says which.
+function idTrace(msg) {
+  if (msg === null || msg === undefined) return "message=nil";
+  const bits = [];
+  const names = ["stanzaID", "messageID", "stanzaId", "uuid"];
+  for (let i = 0; i < names.length; i++) {
+    let v = null, threw = false;
+    try { v = msg[names[i]](); } catch (e) { threw = true; }
+    bits.push(names[i] + "=" + (threw ? "throw" : (v ? short(v, 18) : "nil")));
+  }
+  const keys = ["uniqueKey", "key"];
+  for (let i = 0; i < keys.length; i++) {
+    let k = null, threw = false;
+    try { k = msg[keys[i]](); } catch (e) { threw = true; }
+    let inside = "";
+    if (k && !threw) { try { inside = idOf(k, 1) || nameOf(k); } catch (e) { inside = "?"; } }
+    bits.push(keys[i] + "=" + (threw ? "throw" : (k ? short(inside, 22) : "nil")));
+  }
+  return "id=" + (idOf(msg, 0) || "NONE") + " (" + bits.join(" ") + ")";
+}
+
+// How this build hands a cell its message(s): which accessor answers and with how many. Every question goes through
+// ask(), the same accessor (and the same three-tries cap) the badge itself uses, so a diagnostic build cannot turn
+// into a script that hammers a selector this build does not have on every layout.
+function messagesTrace(cell) {
+  const bits = [];
+  const cd = ask(cell, "cellData");
+  if (!cd) bits.push("cellData=nil");
+  else {
+    const list = ask(cd, "messages");
+    bits.push("cellData.messages=" + (list ? String(list.length) : "nil"));
+  }
+  const names = ["focusedMessage", "message", "primaryMessage", "containerView"];
+  for (let i = 0; i < names.length; i++) {
+    const v = ask(cell, names[i]);
+    bits.push(names[i] + "=" + (v ? nameOf(v) : "nil"));
+  }
+  return bits.join(" ");
+}
+
+// The classes a chat cell is called in the builds this project has seen, each asked for the three selectors the
+// badge lives on. A build that renamed the cell shows up here as `ABSENT` while its neighbours are present.
+const CELL_CANDIDATES = [
+  "WAMessageBubbleTableViewCell", "WAMessageBubbleCell", "WAMessageCell", "WAMessageTableViewCell",
+  "WAMessageContainerView", "WAMessageContainerHostingView", "WAMessage", "UITableViewCell"
+];
+
+function cellProbe() {
+  const out = [];
+  for (let i = 0; i < CELL_CANDIDATES.length; i++) {
+    const n = CELL_CANDIDATES[i];
+    let k = null;
+    try { k = cls(n); } catch (e) { k = null; }
+    if (!k) { out.push(n + " ABSENT"); continue; }
+    out.push(n + " present [layoutSubviews=" + sel(n, "layoutSubviews")
+      + " prepareForReuse=" + sel(n, "prepareForReuse")
+      + " contentView=" + sel(n, "contentView") + "]");
+  }
+  return out.join(" | ");
+}
+
+// What is on screen right now: the bubble views this script can find by name, and the real class of every visible
+// table cell. The second half is the part that still answers when the class was renamed.
+function onScreenCells() {
+  let named = [];
+  try { named = views("WAMessageBubbleTableViewCell") || []; } catch (e) { named = []; }
+  let tables = [];
+  try { tables = views("UITableView") || []; } catch (e) { tables = []; }
+  const classes = [];
+  let seen = 0;
+  for (let i = 0; i < tables.length && i < 6; i++) {
+    let cells = [];
+    try { cells = tables[i].visibleCells() || []; } catch (e) { cells = []; }
+    for (let j = 0; j < cells.length && j < 40; j++) {
+      seen++;
+      let n = "?";
+      try { n = nameOf(cells[j]); } catch (e) { n = "?"; }
+      if (classes.indexOf(n) < 0) classes.push(n);
+    }
+  }
+  return "bubble views=" + named.length + ", table cells=" + seen + " [" + (classes.join(", ") || "none") + "]";
+}
+
+// Once the screen shows a different set of cells, the classes and their selectors are written again. This is what
+// says whether 26.49 still has WAMessageBubbleTableViewCell, without waiting for a delete to happen.
+function diagCellWatch() {
+  if (!DIAG) return;
+  if (watchLeft <= 0) return;
+  watchLeft--;
+  let now = "";
+  try { now = onScreenCells(); } catch (e) { now = "cell probe failed: " + short(e, 60); }
+  if (now === watchLast) return;
+  watchLast = now;
+  if (!watchProbed) {
+    watchProbed = true;
+    diagLine("cells", now + " -> " + cellProbe());
+    return;
+  }
+  diagLine("cells", now);
 }
 
 // The class a view really is, as its own description gives it ("<WAMessageBubbleTableViewCell: 0x...>").
@@ -447,12 +607,15 @@ function badgeRect(content, msg) {
 // true when this cell's message is one the other side deleted (the label is then on it and visible).
 function paintBadge(cell) {
   let content = null;
-  try { content = cell.contentView(); } catch (e) { return false; }
-  if (!content) return false;
+  try { content = cell.contentView(); } catch (e) { diagLine("badge", "skip: contentView threw on " + nameOf(cell)); return false; }
+  if (!content) { diagLine("badge", "skip: " + nameOf(cell) + " answers no contentView"); return false; }
   let badge = null;
   try { badge = content.viewWithTag_(BADGE_TAG); } catch (e) { badge = null; }
   if (!live.trash_mark) {                 // switched off: a label already on screen goes away, nothing is added
-    if (badge) { try { badge.setHidden_(true); } catch (e) { } }
+    if (badge) {
+      try { badge.setHidden_(true); } catch (e) { }
+      diagLine("badge", "removed: hid the label on " + nameOf(cell) + " (trash_mark off)");
+    }
     return false;
   }
   // the message state is the first thing asked: it is the only source that also knows about a message that came
@@ -461,8 +624,21 @@ function paintBadge(cell) {
   let why = hit ? hit.why : "";
   if (!why && cellSaysDeleted(content)) why = "cell text";
   if (!badge) {
-    if (!why) return false;
-    try { badge = cls("UILabel").alloc().init(); } catch (e) { say("this build gives no label"); return false; }
+    if (!why) {
+      // the line that settles "the cell is laid out but nothing is marked": which accessor this build answers with
+      layoutSeen++;
+      if (layoutSpoken < 6 || layoutSeen % 40 === 0) {
+        layoutSpoken++;
+        diagLine("badge", "layout " + layoutSeen + ": " + nameOf(cell) + " has nothing to mark; " + messagesTrace(cell));
+      }
+      return false;
+    }
+    diagLine("badge", "add: " + nameOf(cell) + " reason=" + why + "; " + messagesTrace(cell));
+    try { badge = cls("UILabel").alloc().init(); } catch (e) {
+      say("this build gives no label");
+      diagLine("badge", "add FAILED: this build has no UILabel");
+      return false;
+    }
     try { badge.setTag_(BADGE_TAG); } catch (e) { }
     try { badge.setText_(BADGE_GLYPH); } catch (e) { }
     try { badge.setNumberOfLines_(1); } catch (e) { }
@@ -473,12 +649,21 @@ function paintBadge(cell) {
       badge.layer().setCornerRadius_(BADGE_H / 2);
       badge.setClipsToBounds_(true);
     } catch (e) { }
-    try { content.addSubview_(badge); } catch (e) { say("the label cannot be added to the cell"); return false; }
+    try { content.addSubview_(badge); } catch (e) {
+      say("the label cannot be added to the cell");
+      diagLine("badge", "add FAILED: addSubview threw on " + nameOf(cell));
+      return false;
+    }
     if (why && why !== "id") say("marked by " + why + " (no id on the way)");
+    diagLine("badge", "added: " + BADGE_GLYPH + " on " + nameOf(cell) + " reason=" + why);
   }
-  try { badge.setFrame_(badgeRect(content, hit ? hit.msg : null)); } catch (e) { }
-  try { badge.setHidden_(!why); } catch (e) { }
+  let wasHidden = null;
+  try { wasHidden = badge.isHidden(); } catch (e) { wasHidden = null; }
+  try { badge.setFrame_(badgeRect(content, hit ? hit.msg : null)); } catch (e) { diagLine("badge", "frame FAILED on " + nameOf(cell)); }
+  try { badge.setHidden_(!why); } catch (e) { diagLine("badge", "hide FAILED on " + nameOf(cell)); }
   if (why) { try { content.bringSubviewToFront_(badge); } catch (e) { } }
+  if (why && wasHidden === true) diagLine("badge", "re-shown: label was hidden, now visible on " + nameOf(cell) + " reason=" + why);
+  if (!why && wasHidden === false) diagLine("badge", "hidden: this cell is no longer deleted (" + nameOf(cell) + ")");
   return !!why;
 }
 
@@ -513,10 +698,14 @@ function requestRepaint(id) {
 function repaintSoon() {
   const r = repaintCells();
   say("revoked " + (lastRevoke || "?") + ": " + r[0] + " cell(s) [" + r[2] + "], " + r[1] + " marked");
+  diagLine("repaint", "after the revoke (" + (lastRevoke || "no id") + "): " + onScreenCells());
 }
 
 // The few repaints a revoke owes: the cell for that message may only be built after the revoke came in.
 function badgeSweep() {
+  // the diagnostic looks at the screen first (it is the only thing that says which class the cells really are on a
+  // build where the revoke never arrived), and only while it still has probes left
+  diagCellWatch();
   if (!live.trash_mark || sweepLeft <= 0) return;
   sweepLeft--;
   const r = repaintCells();
@@ -709,7 +898,12 @@ function body(p) {
       let content = null;
       try { content = a[0].contentView(); } catch (e) { content = null; }
       if (content) {
-        try { const b = content.viewWithTag_(BADGE_TAG); if (b) b.setHidden_(true); } catch (e) { }
+        let b = null;
+        try { b = content.viewWithTag_(BADGE_TAG); } catch (e) { b = null; }
+        try { if (b) b.setHidden_(true); } catch (e) { }
+        diagLine("reuse", nameOf(a[0]) + " back to the pool: " + (b ? "label hidden" : "no label on it"));
+      } else {
+        diagLine("reuse", nameOf(a[0]) + " back to the pool: it answers no contentView");
       }
       return restore(a[1], a.slice(2));
     };
@@ -728,9 +922,23 @@ function body(p) {
     // The app never redraws that cell after a dropped revoke, so the cells on screen are repainted from here.
     return function () {
       const a = Array.prototype.slice.call(arguments);
-      if (live[feature]) {
-        const id = rememberRevoked(a[2]);
-        if (live.trash_mark && REVOKED_ID.length > 0) requestRepaint(id);
+      const msg = a[2];
+      const on = !!live[feature];
+      // the entry line is written whatever the switch says: "the hook was never entered" and "it was entered but
+      // handed nothing" are two different bugs and this is the line that tells them apart
+      diagLine("revoke", "entered; " + feature + "=" + (on ? "on" : "off")
+        + "; message " + (msg ? "found (" + nameOf(msg) + ")" : "NOT found (arg is " + (msg === null ? "null" : typeof msg) + ")")
+        + "; " + idTrace(msg)
+        + "; state=" + (stateOf(msg) || "-")
+        + "; kept so far=" + REVOKED_ID.length
+        + "; trash_mark=" + (live.trash_mark ? "on" : "off"));
+      if (on) {
+        const id = rememberRevoked(msg);
+        const ask = live.trash_mark && REVOKED_ID.length > 0;
+        diagLine("revoke", "kept id=" + (id || "NONE (this message gave no id this build answers - the badge cannot follow it)")
+          + "; repaint=" + (ask ? "asked, runs in 0.15 s" : "not asked"
+            + (live.trash_mark ? " (no id was kept)" : " (trash_mark off)")));
+        if (ask) requestRepaint(id);
         return;
       }
       return restore(a[1], a.slice(2));
@@ -746,6 +954,8 @@ function body(p) {
 // ---------------- the plan ----------------
 // c = class ("+C" for a class method), s = selector, f = the switch that owns it, k = the shape of the call,
 // v = the number a "num" answers, i = the argument an "argyes" rewrites.
+// The revoke below is written once: the diagnostic probe asks the same string, so the two can never drift apart.
+const REVOKE_SEL = "revokeIncomingMessage:triggeredByMessageWithID:onDate:outOfOrder:revokedByAdminUserJID:deferAction:";
 const PLAN = [
   // read receipts
   { f: "no_read_receipts", c: "XMPPConnectionMain", s: "sendReadReceiptsForMessagesIfNeeded:", k: "drop" },
@@ -775,7 +985,7 @@ const PLAN = [
   { f: "no_typing", c: "WAChatManager", s: "changeOutgoingChatState:forChatJID:", k: "typing" },
 
   // deleted messages stay - and the id of each one is kept for the badge
-  { f: "anti_revoke", c: "WAChatStorage", s: "revokeIncomingMessage:triggeredByMessageWithID:onDate:outOfOrder:revokedByAdminUserJID:deferAction:", k: "remember" },
+  { f: "anti_revoke", c: "WAChatStorage", s: REVOKE_SEL, k: "remember" },
   { f: "anti_revoke", c: "WAStatusRevokeManager", s: "revokeIncomingStatus:senderJID:", k: "drop" },
   { f: "anti_revoke", c: "WADecryptedMessagePayloadMessageProcessorRevoke", s: "revokeIncomingWAStatusMessage:senderJID:isFromMe:userContext:", k: "drop" },
   { f: "anti_revoke", c: "WADecryptedMessagePayloadMessageProcessorRevoke", s: "shouldQuietlyIgnoreDisallowedRevokeMessageStanza:input:messageToRevoke:messageRevocationSignal:revokeTooOld:revokePayment:pollAddOptionRevoke:", k: "keep" },
@@ -926,6 +1136,21 @@ function apply() {
   hooked = true;
   try { every(0.6, badgeSweep); } catch (e) { }
   say(badgeProbe());
+  // ---- 3.2-diag.1: what this build answers, straight after the install ----
+  // The first line is the one that proves the channel: these are ordinary log() calls, the same ones every other
+  // line in this file uses, and the app prints them as "[JS org.jinsb.watusi] ..." in jinsb's Log.
+  diagLine("wiring", "log() is the app's own line ([JS org.jinsb.watusi] in jinsb's Log); load mode unchanged "
+    + "(Stay without jinsb / Keep loaded, no manual inject asked); nothing written to disk; the save entry stays out "
+    + "of the catalog, as it has since 3.0, and nothing was touched here");
+  const revokeHere = hasMethod("WAChatStorage", REVOKE_SEL);
+  diagLine("hooks", "revoke on WAChatStorage = "
+    + (revokeHere === true ? "present" : revokeHere === false ? "ABSENT" : "the class cannot be asked")
+    + "; anti_revoke=" + (live.anti_revoke ? "on" : "off")
+    + "; trash_mark=" + (live.trash_mark ? "on" : "off")
+    + "; glyph=" + BADGE_GLYPH
+    + "; cells hooked=" + ((perFeature["trash_mark"] || []).length));
+  diagLine("cells", "probe at install: " + cellProbe());
+  diagLine("cells", "on screen at install: " + onScreenCells());
   applyConstants();
   log(LABEL + " " + VERSION + ": Ready - " + took + " of " + (PLAN.length + ALWAYS.length) + " hooks installed (each one asked the class first); " + summary());
   log(LABEL + " " + VERSION + ": save - not shipped: this build answers none of the five viewer save gates, and the "

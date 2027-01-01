@@ -1,10 +1,10 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "3.1",
+  "version": "3.2-diag.1",
   "author": "sultan",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, marked with a ❌ badge, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, the contact's about in a bar on the chat screen, the «Forwarded» and «Edited» labels hidden, and forwarding without the five-chat limit. Each feature is its own switch and is a plain pass-through when it is off. 3.1 adds the two label switches and the forward gate on top of the 3.0 list, which ships only what the device log confirmed: the save entry and the four alternate names are gone.",
+  "description": "Watusi for WhatsApp - a DIAGNOSTIC build of 3.1 (temporary, same switches, same code paths): it writes diag lines to the app's own log for one run - every revoke the hook is entered for (with the message, its id and how that id was read), the classes this build really has for a chat cell and whether each answers layoutSubviews / prepareForReuse, and every ❌ label that is added, re-shown, hidden or removed with the reason. Nothing is written to disk, no manual inject is asked for, and the save entry stays out. Features as in 3.1: read receipts, status views, last seen / online, typing and recording, deleted messages that stay with a ❌, disappearing messages that stay, always-HD media, view-once that opens again, status ads hidden, incoming calls blocked, the about bar, the «Forwarded» / «Edited» labels and forwarding without the five-chat limit.",
   "prefs": [
     {
       "key": "enabled",

@@ -749,3 +749,69 @@ after installing:
 `enabled` ships **true** in this package (installing a dylib is the decision to run it) — the one place this
 build departs from the catalog's "a tweak starts switched off" rule, and it is written down in
 `theos/README.md` too.
+
+---
+
+## 2027-01-02 - Watusi 3.2-diag.1: a diagnostic build for "no line in the log and no ❌ on 26.49.75"
+
+The report: on WhatsApp **26.49.75** a message the other side deleted **stayed** (so the anti-revoke hook is
+entered and dropping), but the log carried **no line at all** at that moment and the **❌ never appeared**.
+Those two facts together leave three causes that look the same from a phone, and a build that only prints when
+the badge succeeds cannot tell them apart:
+
+1. the revoke **selector moved** to another class (nothing would run, the message would be deleted - ruled out by
+   the message staying, but the log has to say it);
+2. the hook is entered but hands over **no message, or a message with no id this build answers** - the id the badge
+   follows is then empty, so the repaint is never asked for: that is exactly "no line, no mark";
+3. the id is fine but the **cell class or its selectors moved** - the label is then drawn nowhere.
+
+### What this build adds (and only this)
+
+`source/tweaks/Watusi/tweak.js` - `VERSION = "3.2-diag.1"`, a `DIAG` block after `say()`, and diag lines at four
+places. Every line goes out through the **same `log()`** the rest of the script uses, which the app prints as
+`[JS org.jinsb.watusi] ...` in jinsb's Log (that is the channel the earlier 2.8/2.9 logs came through).
+
+| when | line (tag) | what it settles |
+|---|---|---|
+| install | `[wiring]` | the line comes from `log()`, the load mode is unchanged (Stay without jinsb / Keep loaded, no manual inject), nothing is written to disk, the save entry is untouched |
+| install | `[hooks]` | the revoke selector on `WAChatStorage` is `present` / `ABSENT` / cannot be asked, plus `anti_revoke`, `trash_mark`, the glyph and how many cell hooks went in |
+| install, then on every change of the screen | `[cells]` | each candidate cell class and whether it answers `layoutSubviews` / `prepareForReuse` / `contentView`; and the real class of every visible table cell (`bubble views=N, table cells=M [classes]`) - this is what names a renamed cell |
+| every revoke | `[revoke] entered` | the hook was entered, which message it was handed (`found` / `NOT found`), the id and **where it came from** (`stanzaID=… messageID=… uniqueKey=…`), the build's own state, and the switches |
+| every revoke | `[revoke] kept` | the id that was kept, or `NONE (this message gave no id…)`, and whether the repaint was asked for |
+| every repaint | `[repaint]` | what the screen looked like 0.15 s after the revoke |
+| every cell layout | `[badge] add / added / add FAILED` | the label was attempted with the cell class, the reason (`id` / `isRevoked` / `cell text`) and the accessors the cell answered with (`cellData.messages=… focusedMessage=…`) |
+| layout with nothing to mark | `[badge] layout N` | the first six, then every 40th: the cell class and which accessor answered - the line that shows a build that stopped handing messages to the cell |
+| hide / re-show / remove | `[badge] hidden / re-shown / removed` | the label was hidden because the message is no longer deleted, shown again, or removed because `trash_mark` was switched off |
+| `prepareForReuse` | `[reuse]` | the cell went back to the pool and whether it was carrying a label |
+
+Budgets, so a device log stays readable: 400 diag lines per run (one "budget" line when they are spent), the
+"nothing to mark" layout line 6 times then every 40th, the cell probe 30 times (0.6 s apart, ~18 s) and only when
+the screen actually changed. The probe rides the existing repaint timer - no extra timer was added.
+
+**What is deliberately not in it:** anything about loading (no `Inject`, no `Keep loaded`, no file on disk), any
+write to the settings, and any change to the `ALWAYS` table - the five viewer save gates stay out exactly as 3.0
+left them. Reverting is one revert of this commit: nothing else depends on the DIAG block.
+
+### Checked here (not a device)
+
+* `node tools/test_watusi_script.js` -> **142 checks** (was 128). New: the install writes `[wiring]`, `[hooks]` and
+  the class probe through `log()`; a revoke with a message says `message found` and the id it read; an id-less message
+  says `id=NONE` and `repaint=not asked`; a revoke with no message says `message NOT found`; a layout with nothing to
+  mark names the accessors; the added label says the class and the reason; `prepareForReuse` says the cell went back
+  with its label hidden; `trash_mark` off says `removed … (trash_mark off)`; and 40 repaint-timer turns do not mean 40
+  screen scans (the probe budget holds).
+* `check_catalog` **PASS** · `test_check_catalog` **22/22**.
+* Generated and served: `Watusi 3.2-diag.1`, one package, sha256 `52ab84c8de0a…`; the script inside the served
+  package carries `const VERSION = "3.2-diag.1"`, `[revoke]`, `[badge]`, `[cells]` and no save gate.
+
+### Not run on a device
+
+There is no iPhone in this workspace. The four lines to bring back after one delete on 26.49.75:
+
+    Watusi 3.2-diag.1: diag - HH:MM:SS [hooks] revoke on WAChatStorage = …
+    Watusi 3.2-diag.1: diag - HH:MM:SS [revoke] entered; … message found|NOT found; id=…
+    Watusi 3.2-diag.1: diag - HH:MM:SS [cells] bubble views=N, table cells=M [classes…]
+    Watusi 3.2-diag.1: diag - HH:MM:SS [badge] add|added|nothing to mark …
+
+With those four the next build is a decision, not a guess: a renamed cell comes from `[cells]`, a missing id from
+`[revoke]`, and a cell that answers nothing from `[badge] layout`.

@@ -829,6 +829,119 @@ function check(name, ok, detail) {
         p.state.logs.every((l) => l.indexOf("hide_forwarded <- ") < 0 && l.indexOf("unlimited_forward <- ") < 0));
 }
 
+// ---------------------------------------------------------------- 15. 3.2-diag.1: the diagnostic lines
+// A diagnostic build is only worth its log: each of these checks one line that a device log has to carry, and that
+// the line goes out through log() (the call the app turns into "[JS org.jinsb.watusi] ..."), not through printf art.
+{
+  const { state } = run();
+  const diag = state.logs.filter((l) => l.indexOf("diag - ") >= 0);
+  check("the install writes its diagnostic lines through log()", diag.length >= 3, String(diag.length));
+  check("the first line says which channel and which load mode",
+        diag.some((l) => l.indexOf("[wiring]") >= 0 && l.indexOf("Keep loaded") >= 0 && l.indexOf("no manual inject") >= 0),
+        diag.join(" / "));
+  check("the revoke selector is asked for by name at install",
+        diag.some((l) => l.indexOf("[hooks]") >= 0 && l.indexOf("WAChatStorage") >= 0 && l.indexOf("present") >= 0),
+        diag.join(" / "));
+  check("every candidate cell class is asked for layoutSubviews and prepareForReuse",
+        diag.some((l) => l.indexOf("[cells]") >= 0 && l.indexOf("WAMessageBubbleTableViewCell present [layoutSubviews=") >= 0
+          && l.indexOf("prepareForReuse=") >= 0),
+        diag.join(" / "));
+  check("and the screen is described too, not just the class table",
+        diag.some((l) => l.indexOf("[cells]") >= 0 && l.indexOf("on screen at install") >= 0), diag.join(" / "));
+}
+
+{
+  // a revoke that arrives with a message this build can name: the line says found, the id and where it came from
+  const { state } = run();
+  state.cells = [fakeCell(["diag-1"]).cell];
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  callHook(revoke, [{ stanzaID: () => "diag-1" }, "diag-1", null, false, null, null]);
+  const entered = state.logs.filter((l) => l.indexOf("[revoke] entered") >= 0)[0] || "";
+  check("the revoke hook says it was entered and that a message was in hand",
+        entered.indexOf("message found") >= 0 && entered.indexOf("stanzaID=diag-1") >= 0, entered);
+  check("and the next line says the id was kept and the repaint asked for",
+        state.logs.some((l) => l.indexOf("[revoke] kept id=diag-1") >= 0 && l.indexOf("repaint=asked") >= 0),
+        state.logs.filter((l) => l.indexOf("[revoke]") >= 0).join(" / "));
+}
+
+{
+  // a message with no id at all: the case that leaves "no line, no mark" on a phone - now it is a line
+  const { state } = run();
+  state.cells = [fakeCell([], { source: "none" }).cell];
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  callHook(revoke, [{}, "x", null, false, null, null]);
+  check("an id-less message is named, not skipped in silence",
+        state.logs.some((l) => l.indexOf("[revoke]") >= 0 && l.indexOf("id=NONE") >= 0 && l.indexOf("repaint=not asked") >= 0),
+        state.logs.filter((l) => l.indexOf("[revoke]") >= 0).join(" / "));
+}
+
+{
+  // no message in the hook's hand at all
+  const { state } = run();
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  callHook(revoke, [null, "x", null, false, null, null]);
+  check("a revoke that hands over no message says so",
+        state.logs.some((l) => l.indexOf("[revoke] entered") >= 0 && l.indexOf("message NOT found") >= 0),
+        state.logs.filter((l) => l.indexOf("[revoke]") >= 0).join(" / "));
+}
+
+{
+  // a cell laid out with nothing marked: which accessor answered and with how many is the line that explains it
+  const { state } = run();
+  const layout = hookOf(state, "WAMessageBubbleTableViewCell", "layoutSubviews");
+  const plain = fakeCell(["diag-plain"]);
+  layout.fn(plain.cell, () => {});
+  check("a layout with nothing to mark says so, with the accessors this build answers",
+        state.logs.some((l) => l.indexOf("has nothing to mark") >= 0 && l.indexOf("cellData.messages=1") >= 0),
+        state.logs.filter((l) => l.indexOf("has nothing to mark") >= 0).join(" / "));
+
+  // the same layout, but the message is one the other side deleted: the add is written with its reason
+  const revoke = hookOf(state, "WAChatStorage", REVOKE);
+  callHook(revoke, [{ stanzaID: () => "diag-2" }, "x", null, false, null, null]);
+  const marked = fakeCell(["diag-2"]);
+  const before = state.logs.length;
+  layout.fn(marked.cell, () => {});
+  const added = state.logs.slice(before).filter((l) => l.indexOf("added:") >= 0)[0] || "";
+  check("the label that is added is written with the cell class and the reason",
+        added.indexOf("added: ❌ on WAMessageBubbleTableViewCell") >= 0 && added.indexOf("reason=") >= 0, added);
+
+  // reuse: the label is put away, and the line says which cell it was
+  const reuse = hookOf(state, "WAMessageBubbleTableViewCell", "prepareForReuse");
+  reuse.fn(marked.cell, () => {});
+  check("prepareForReuse is written too",
+        state.logs.some((l) => l.indexOf("[reuse]") >= 0 && l.indexOf("label hidden") >= 0),
+        state.logs.filter((l) => l.indexOf("[reuse]") >= 0).join(" / "));
+
+  // switched off: the label is removed, and the removal is written as a removal
+  const { state: s2, prefs: p2 } = run();
+  const layout2 = hookOf(s2, "WAMessageBubbleTableViewCell", "layoutSubviews");
+  const revoke2 = hookOf(s2, "WAChatStorage", REVOKE);
+  callHook(revoke2, [{ stanzaID: () => "diag-3" }, "x", null, false, null, null]);
+  const c3 = fakeCell(["diag-3"]);
+  layout2.fn(c3.cell, () => {});
+  p2.trash_mark = false;
+  s2.prefsFn();
+  layout2.fn(c3.cell, () => {});
+  check("removing the label is written with its reason",
+        s2.logs.some((l) => l.indexOf("removed:") >= 0 && l.indexOf("trash_mark off") >= 0),
+        s2.logs.filter((l) => l.indexOf("removed:") >= 0).join(" / "));
+}
+
+// ---------------------------------------------------------------- 16. the diagnostic lines cost nothing when quiet
+// The cell probe runs on the repaint timer; it must stop after its own budget instead of scanning the screen forever.
+{
+  const { state } = run();
+  const sweep = state.timers[0];
+  let probes = 0;
+  for (let i = 0; i < 40; i++) {
+    const before = state.logs.length;
+    sweep.fn();
+    probes += state.logs.slice(before).filter((l) => l.indexOf("[cells]") >= 0).length;
+  }
+  check("the cell probe stops: 40 sweeps do not mean 40 scans", probes <= 2, String(probes));
+}
+
+
 if (VERBOSE) {
   const { state } = run();
   console.log(state.logs.join("\n"));
