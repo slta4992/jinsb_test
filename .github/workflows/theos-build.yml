@@ -1,0 +1,84 @@
+name: Build Sultan Watusi
+
+on:
+  push:
+    paths:
+      - 'theos/**'
+      - '.github/workflows/theos-build.yml'
+  workflow_dispatch:
+
+jobs:
+  # The path that needs neither a Mac nor an iOS SDK: clang and ld64.lld from
+  # the distro, on a plain Linux runner. The dylib binds every framework symbol
+  # at load time, so nothing from an SDK is needed to link it.
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld dpkg-dev python3
+          clang --version | head -1
+          (ld64.lld --version || true) | head -1
+
+      - name: Tables agree
+        run: python3 theos/tools/check_hooks.py
+
+      - name: Settings pane from the catalog
+        run: python3 theos/tools/gen_prefs.py
+
+      - name: Build the dylib
+        env:
+          CLANG: clang
+          LLD: /usr/bin/ld64.lld
+        run: sh theos/tools/build_native.sh
+
+      - name: Package
+        run: sh theos/tools/make_deb.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sultan-watusi-native
+          path: |
+            theos/dist/SultanWatusi.dylib
+            theos/dist/*.deb
+            theos/dist/com.sultan.watusi.plist
+          if-no-files-found: error
+
+  # The same source through the real Theos toolchain, which is the path anyone
+  # who edits the tweak on a Mac will use.
+  theos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Theos
+        run: |
+          brew install -q ldid xz make || true
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Settings pane from the catalog
+        run: python3 theos/tools/gen_prefs.py
+
+      - name: Build rootful
+        run: make -C theos package FINALPACKAGE=1
+
+      - name: Build rootless
+        env:
+          THEOS_PACKAGE_SCHEME: rootless
+        run: |
+          make -C theos clean >/dev/null 2>&1 || true
+          make -C theos package FINALPACKAGE=1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sultan-watusi-theos
+          path: |
+            theos/packages/*.deb
+            theos/.theos/obj/**/*.dylib
+          if-no-files-found: warn

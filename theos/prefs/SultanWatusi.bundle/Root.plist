@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>title</key>
+	<string>Watusi</string>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>الخصوصية والمحادثات</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Enabled</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>لا يوصل للطرف الثاني إنك قريت (ما تنرسل علامة القراءة)</string>
+			<key>key</key>
+			<string>no_read_receipts</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>لا يوصل للطرف الثاني إن رسالتك وصلت (ما تنرسل علامة الوصول ✓✓)</string>
+			<key>key</key>
+			<string>no_delivery_receipts</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>لا يوصل إنك سمعت الرسالة الصوتية (ما تنرسل علامة الاستماع)</string>
+			<key>key</key>
+			<string>no_played_receipts</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>تفتح الحالات بدون ما يوصل صاحبها إنك شفتها</string>
+			<key>key</key>
+			<string>no_status_view</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>لا يطلع «متصل» ولا «آخر ظهور»</string>
+			<key>key</key>
+			<string>no_presence</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>لا يطلع «يكتب...» ولا «يسجل مقطع صوتي»</string>
+			<key>key</key>
+			<string>no_typing</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>الرسالة المحذوفة تبقى عندك (ما تنحذف لو الطرف الثاني حذفها)</string>
+			<key>key</key>
+			<string>anti_revoke</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>إظهار علامة 🗑️ بجانب الرسالة المحذوفة (تظهر أيقونة 🗑️ عند حذف الطرف الآخر للرسالة)</string>
+			<key>key</key>
+			<string>trash_mark</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>الاحتفاظ بالرسائل المؤقتة (الرسائل ذات المؤقت تبقى على هذا الـ iPhone)</string>
+			<key>key</key>
+			<string>keep_ephemeral</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>الوسائط والعرض لمرة واحدة</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>الإرسال بجودة HD دائمًا (يكون زر HD مفعّلًا تلقائيًا عند إرسال الوسائط)</string>
+			<key>key</key>
+			<string>hd_always</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>تعليم كمفتوحة بنفسي (افتح وسائط العرض لمرة واحدة مرارًا وتكرارًا)</string>
+			<key>key</key>
+			<string>view_once_reopen</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>إخفاء ومكالمات وأخرى</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>إخفاء إعلانات الحالة (أخفِ الإعلانات الممولة من موجز الحالات)</string>
+			<key>key</key>
+			<string>hide_status_ads</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>حظر المكالمات الواردة (لن تظهر المكالمات المحظورة داخل WhatsApp)</string>
+			<key>key</key>
+			<string>block_calls</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>الحالة في المحادثة (يعرض «نبذة» جهة الاتصال في شريط صغير أعلى الدردشة)</string>
+			<key>key</key>
+			<string>chatbar_status</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>إخفاء كلمة «تم التحويل» على الرسالة (Forwarded)</string>
+			<key>key</key>
+			<string>hide_forwarded</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>إخفاء كلمة «تم التعديل» على الرسالة (Edited)</string>
+			<key>key</key>
+			<string>hide_edited</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>إرسال الرسالة لأي عدد من المحادثات (بدون حد 5 محادثات)</string>
+			<key>key</key>
+			<string>unlimited_forward</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.sultan.watusi</string>
+		</dict>
+	</array>
+</dict>
+</plist>

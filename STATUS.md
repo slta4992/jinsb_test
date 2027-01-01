@@ -696,3 +696,56 @@ works stays the Pages one. One line changes here the moment the domain answers.
 `Watusi 3.1: Ready - N of M hooks installed`, `Watusi 3.1: hide_forwarded <- …`,
 `Watusi 3.1: unlimited_forward <- …`, and the badge line
 `Watusi 3.1: badge - HH:MM:SS revoked <id>: N cell(s) […], M marked`.
+
+---
+
+# Native build — Sultan Watusi 1.0.0 (`theos/`)
+
+The sultan source moved out of the jinsb script layer and into a dylib. Same switches, same class/selector
+pairs the device logs confirmed; the difference is the mechanism: `objc_getClass` + `class_getInstanceMethod` +
+`method_setImplementation`, no substrate and no Logos, so nothing is linked but the objc runtime the app already
+has.
+
+## What is in the tree
+
+| path | what it is |
+|---|---|
+| `theos/SultanWatusi/sultan_tweak.c` | the whole tweak: 52 hook entries, the ❌ mark, the about bar, the three-second settings poll |
+| `theos/prefs/SultanWatusi.bundle/` | the Settings pane, generated from `source/tweaks/Watusi/package.json` — never edited by hand |
+| `theos/layout/` | the MobileSubstrate filter and the PreferenceLoader entry |
+| `theos/dist/` | `SultanWatusi.dylib`, `com.sultan.watusi.plist`, the rootful and rootless `.deb` |
+| `.github/workflows/theos-build.yml` | two jobs: a Linux runner with clang + `ld64.lld` (no SDK), and a macOS runner with Theos |
+
+## The link without a Mac
+
+The source includes no SDK headers at all. The ~25 framework entry points it calls (`objc_msgSend`,
+`objc_getClass`, `class_addMethod`, `fopen`, `snprintf`, …) are declared in the file and left **undefined**,
+and the link is `-undefined dynamic_lookup`: dyld binds them inside WhatsApp at load time. That is what makes
+`zig cc -target aarch64-ios.15.0` plus `rust-lld -flavor darwin` (or plain `clang` + `ld64.lld`) enough on a
+Linux box. The dylib exports nothing, so it cannot shadow anything in the app.
+
+Two details that had to be handled, both now scripted:
+
+* `ld64.lld` leaves `MH_NOUNDEFS` set even under `-undefined dynamic_lookup` — `tools/macho_no_undefs.py`
+  clears it, otherwise the header claims a promise the bind table does not keep.
+* With chained fixups the static initialiser is emitted as `__TEXT,__init_offsets` (newer dyld only). Linking
+  with `-no_fixup_chains` puts it back in `__DATA_CONST,__mod_init_func`, which the classic opcodes carry, so
+  the constructor that installs the table runs on 15.0 as well.
+
+## Verified here (static only)
+
+    python3 theos/tools/check_hooks.py     -> 52 native entries / 52 script entries / tables agree
+    python3 theos/tools/build_native.sh    -> macho_verify: arm64 dylib, ios min 15.0, 0 exports,
+                                              1 static init inside __text, 25 undefined symbols, OK
+    python3 theos/tools/make_deb.sh        -> both .deb built, checked with dpkg-deb -c
+
+**Not run on a device from here** — there is no iPhone in this workspace. The line to read from the device log
+after installing:
+
+    [sultan] 1.0.0 loaded - master switch on
+    [sultan] Ready - N of 52 hooks installed; 1 on
+    [sultan] not in this build: <Class selector|…>      (only if something is missing)
+
+`enabled` ships **true** in this package (installing a dylib is the decision to run it) — the one place this
+build departs from the catalog's "a tweak starts switched off" rule, and it is written down in
+`theos/README.md` too.

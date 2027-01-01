@@ -1,0 +1,9 @@
+Package: com.sultan.sultanwatusi
+Name: Sultan Watusi
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: The sultan source as a native dylib: read receipts, status views, last seen, typing, deleted messages that stay (with a ❌ next to them), disappearing messages that stay, always-HD, view-once that opens again, status ads, calls, the about bar, the Forwarded/Edited labels and the five-chat forward limit. Every switch is its own key in com.sultan.watusi.
+Maintainer: sultan
+Author: sultan
+Section: Tweaks
+Depends: mobilesubstrate

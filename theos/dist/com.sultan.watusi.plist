@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>enabled</key>
+	<true/>
+	<key>no_read_receipts</key>
+	<true/>
+	<key>no_delivery_receipts</key>
+	<true/>
+	<key>no_played_receipts</key>
+	<true/>
+	<key>no_status_view</key>
+	<true/>
+	<key>no_presence</key>
+	<true/>
+	<key>no_typing</key>
+	<true/>
+	<key>anti_revoke</key>
+	<true/>
+	<key>trash_mark</key>
+	<true/>
+	<key>keep_ephemeral</key>
+	<true/>
+	<key>hd_always</key>
+	<true/>
+	<key>view_once_reopen</key>
+	<true/>
+	<key>hide_status_ads</key>
+	<true/>
+	<key>block_calls</key>
+	<true/>
+	<key>chatbar_status</key>
+	<true/>
+	<key>hide_forwarded</key>
+	<true/>
+	<key>hide_edited</key>
+	<true/>
+	<key>unlimited_forward</key>
+	<true/>
+</dict>
+</plist>
