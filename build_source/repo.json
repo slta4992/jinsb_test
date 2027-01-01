@@ -1,0 +1,226 @@
+{
+ "name": "jinsb",
+ "description": "Tweaks that come with the app.",
+ "packages": [
+  {
+   "id": "org.jinsb.barmoji",
+   "name": "BarMoji",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "A row of emoji above the keyboard, with the ones you use most first.",
+   "section": "Keyboard",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "BarMojiCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.barmoji-1.0.json",
+   "sha256": "10232c8087e79e45ad8bd8cf159b76824b57d78c3f325d1dc56c0fdeccc51e04"
+  },
+  {
+   "id": "org.jinsb.bioprotect",
+   "name": "BioProtect",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Face ID or passcode in front of the apps and folders you pick, and of the power menu.",
+   "section": "Privacy",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "BioProtectCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.bioprotect-1.0.json",
+   "sha256": "799687d4da5a7be7f8ddc3b37e4681d0b344fa7ee3e079c778592075248fe397"
+  },
+  {
+   "id": "org.jinsb.choicy",
+   "name": "Choicy",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Chooses which tweaks load inside which app, app by app, instead of turning them off on the whole device.",
+   "section": "System",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "ChoicyCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.choicy-1.0.json",
+   "sha256": "22c41c39bca7d51fc9296cd6e05a259797964ebc1879b723c08f0e8697917c80"
+  },
+  {
+   "id": "com.34306.cleardock",
+   "name": "ClearDock",
+   "version": "1.0",
+   "author": "34306",
+   "description": "Removes the glass behind the floating dock (iPhone Duo, iPad), so the icons stand on the wallpaper.",
+   "section": "Dock",
+   "file": "packages/com.34306.cleardock-1.0.json",
+   "sha256": "ef4fb1bab0fc7f9fdd0ba301177c7f56fbb8814021b0f9eed0bb8ac6822cb03d",
+   "icon": "icons/com.34306.cleardock.png"
+  },
+  {
+   "id": "org.jinsb.crane",
+   "name": "Crane",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "More than one account in the same app: each account gets its own data container. Per-app from the Apps tab.",
+   "section": "Apps",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "CraneCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.crane-1.0.json",
+   "sha256": "814c06d40477187a9b1156fda780b1aac0707c54c65b4c2bdb9ab4a8b07e3bac"
+  },
+  {
+   "id": "org.jinsb.dleasy",
+   "name": "DLEasy",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Saves photos, videos, stories, reels and profile pictures in the apps that are on its list.",
+   "section": "Apps",
+   "filter_targets": [
+    "com.burbn.instagram",
+    "com.atebits.Tweetie2",
+    "com.google.ios.youtube",
+    "com.zhiliaoapp.musically"
+   ],
+   "marker": "DLEasyCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.dleasy-1.0.json",
+   "sha256": "00f2cdc80570496f1f3ff053a6a333bfb8fa27db32bdfb032bf74481a3724183"
+  },
+  {
+   "id": "com.34306.fbpluslite",
+   "name": "Facebook Plus Lite",
+   "version": "1.1",
+   "author": "34306, after Facebook Plus by S. SHAJON (GPL-3.0)",
+   "description": "An example of a tweak for an app: watch stories without being seen, no jump to the next story, no ads in the feed, Reels, stories and videos, no shop and Messenger cards, tabs you do not use hidden.",
+   "section": "Apps",
+   "app": "com.facebook.Facebook",
+   "file": "packages/com.34306.fbpluslite-1.1.json",
+   "sha256": "bcfa73c2ff74cc431a2f57d47ffe1287632c0eaea3b286d0993e7991170bb580"
+  },
+  {
+   "id": "com.34306.labelfade",
+   "name": "LabelFade",
+   "version": "1.0",
+   "author": "34306",
+   "description": "Fades the names under the home screen icons, down to hidden.",
+   "section": "Home Screen",
+   "file": "packages/com.34306.labelfade-1.0.json",
+   "sha256": "ff2df22d933bb92fa9fa4644ffdf56953b72816ee51323dc6f6b62868ebefce1",
+   "icon": "icons/com.34306.labelfade.png"
+  },
+  {
+   "id": "com.34306.nopagedots",
+   "name": "NoPageDots",
+   "version": "1.0",
+   "author": "34306",
+   "description": "Hides the page dots of the home screen.",
+   "section": "Home Screen",
+   "file": "packages/com.34306.nopagedots-1.0.json",
+   "sha256": "5dfa94902137ec46532fef7896af092316ed56e10a2e843054d1312bf4a4feec",
+   "icon": "icons/com.34306.nopagedots.png"
+  },
+  {
+   "id": "org.jinsb.powerselector",
+   "name": "PowerSelector",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "One sheet for the power actions: respring, userspace reboot, safe mode and power off, instead of the two-button panel.",
+   "section": "System",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "PowerSelectorCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.powerselector-1.0.json",
+   "sha256": "f8e1db686b13a5ede73be7cdc5d73256d8ec4fcb7d08f6fe2ff48630ba4e5724"
+  },
+  {
+   "id": "org.jinsb.shuffle",
+   "name": "Shuffle",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Regroups the rows of the Settings app into tidier sections, without moving anything on disk.",
+   "section": "Settings",
+   "filter_targets": [
+    "com.apple.Preferences"
+   ],
+   "marker": "ShuffleCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.shuffle-1.0.json",
+   "sha256": "4450b54ce77b2d141370fdd424dae0469acd593c88063a75cd6767ddaf46099d"
+  },
+  {
+   "id": "org.jinsb.snowboard",
+   "name": "SnowBoard",
+   "version": "1.0",
+   "author": "jinsb catalog",
+   "description": "Icon themes in the SnowBoard format. The themes themselves are in jinsb/Themes (On My iPhone > jinsb > Themes).",
+   "section": "Themes",
+   "filter_targets": [
+    "*"
+   ],
+   "marker": "SnowBoardCore",
+   "code_shipped": false,
+   "file": "packages/org.jinsb.snowboard-1.0.json",
+   "sha256": "b433a5e13627bf5fa3ee113a9f34fe1b3edd43413fa45ed0e10465aaa42226a6"
+  },
+  {
+   "id": "com.34306.tiktoklite",
+   "name": "TikTok Lite",
+   "version": "1.0",
+   "author": "34306",
+   "description": "No ads in the For You feed.",
+   "section": "Apps",
+   "app": "com.ss.iphone.ugc.Ame",
+   "file": "packages/com.34306.tiktoklite-1.0.json",
+   "sha256": "032e53bf24e0dd838773a24107c0afcb4989abb1ad68aaf9329e4caa6a944541"
+  },
+  {
+   "id": "org.jinsb.watusi",
+   "name": "Watusi",
+   "version": "2.1",
+   "author": "jinsb catalog",
+   "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, and the entry reads this WhatsApp build's own binary to log the class and method names the rest of the features need. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
+   "section": "Apps",
+   "app": "net.whatsapp.WhatsApp",
+   "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+   ],
+   "ref_id": "com.fouadraheb.watusi3",
+   "ref_version": "1.3.34",
+   "file": "packages/org.jinsb.watusi-2.1.json",
+   "sha256": "a9097ce17c9397df99b0807deaf46f606392a9d5b95f44fb4ea7926202c7fd59"
+  },
+  {
+   "id": "com.34306.xlite",
+   "name": "X Lite",
+   "version": "1.0",
+   "author": "34306, after NeoFreeBird (GPL-3.0)",
+   "description": "No promoted posts in the timelines, search and replies.",
+   "section": "Apps",
+   "app": "com.atebits.Tweetie2",
+   "file": "packages/com.34306.xlite-1.0.json",
+   "sha256": "a1c2b7ac436be3521291af7b89ab9e1922c2cdbe55649f6a1295f2518b3d5f9d"
+  },
+  {
+   "id": "com.34306.youtubelite",
+   "name": "YouTube Lite",
+   "version": "1.0",
+   "author": "34306, after YouTube-X by PoomSmart and YouMod by Tonwalter888",
+   "description": "No ads before and inside videos, none in the feed and in search, playback in the background.",
+   "section": "Apps",
+   "app": "com.google.ios.youtube",
+   "file": "packages/com.34306.youtubelite-1.0.json",
+   "sha256": "c9952e52ad39d2b3ca0c661737b5b737f4b43702c89a7accf4fede5ee3776e55"
+  }
+ ],
+ "icon": "icon.png"
+}

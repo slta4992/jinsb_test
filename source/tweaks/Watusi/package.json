@@ -1,10 +1,10 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "2.0",
+  "version": "2.1",
   "author": "jinsb catalog",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, so a chat can be read without the other side seeing it. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
+  "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, and the entry reads this WhatsApp build's own binary to log the class and method names the rest of the features need. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
   "prefs": [
     {
       "key": "enabled",
@@ -43,6 +43,12 @@
       "default": true
     },
     {
+      "key": "discover",
+      "title": "مسبار البناء: يقرأ ملف واتساب مرة وحدة ويطبع في اللوق أسماء الكلاسات والدوال الحقيقية (قراءة فقط، بلا أي ربط)",
+      "kind": "switch",
+      "default": true
+    },
+    {
       "key": "apps",
       "title": "Apps this tweak covers (bundle ids, separated by commas)",
       "kind": "text",
@@ -55,7 +61,7 @@
     },
     {
       "key": "scope",
-      "title": "هذا سكربت داخل التطبيق: يشتغل على إعدادات الخصوصية اللي يقراها واتساب نفسه. ما يلمس الرسائل ولا يمنع حذفها — منع الحذف يحتاج طبقة أصلية (dylib) مو طبقة سكربت.",
+      "title": "إخفاء القراءة/الظهور/الحالات ومنع الكتابة يشتغلون على إعدادات الخصوصية اللي يقراها واتساب نفسه. أما منع حذف الرسائل وإخفاء «يكتب» فيحتاجون ربط كود واتساب الداخلي — المسبار يطلّع أسماءه من جهازك أول، وبعدها ينكتب الربط الحقيقي.",
       "kind": "note"
     }
   ],

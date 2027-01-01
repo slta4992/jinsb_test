@@ -165,3 +165,37 @@ The entry stopped saying "Unavailable" and became a script that does the part a 
   says so in its own note instead of shipping two dead switches.
 - `marker` / `code_shipped` are gone: a package with no marker is script-only, so the Apps tab no
   longer reports the entry as Unavailable.
+
+## 2027-01-01 - Watusi 2.1: the scan was silently dead, and the probe
+
+**The bug the device log showed.** Every run logged this, twice, and then covered nothing:
+
+```
+Watusi: could not list the settings: TypeError: store.dictionaryRepresentation().allKeys is not a function
+Watusi: no plain on/off setting for this build to cover (0 keys read) - nothing hooked
+```
+
+The JS runtime hands an `NSDictionary` over as a *plain JavaScript object* (`obj_to_js` in
+`jinsb/Script.m`), so `allKeys()` was never a function. `keysOf()` now reads both shapes: a plain
+object through `Object.keys`, a dictionary kept as the object itself through `allKeys()` /
+`count()` / `objectAtIndex_()`. Values come from the same dictionary instead of a second bridge
+call per key. `plainSwitch()` also takes real booleans and numbers now.
+
+**Why the entry still has to say what it can't do.** The settings half can only answer what
+WhatsApp keeps in its preferences. Typing and keeping a message the other side deleted are the
+app's own code, and hooking them needs that build's class and method names.
+
+**The probe.** A switch ("discover", on by default) reads the app's own binary - the one this
+process is running, via `NSFileHandle` in 512 KB chunks, decoded as Latin-1 - collects class names
+and method names, then asks the app itself which class answers which method
+(`instancesRespondToSelector:`). It reads only: it hooks nothing, writes nothing, downloads
+nothing. Its output is what the hooks of the next version are written from, for the build that is
+actually on the device, instead of a guessed name that fails silently.
+
+**Also:** `stringForKey:` and a guarded `dictionaryRepresentation` are answered too, for builds
+that read the whole domain at launch; the hook count is now reported from what the app accepted
+(`8 hooks on`) instead of a fixed number.
+
+Checked: `check_catalog` PASS (16 tweaks, 0 external links, 0 leftovers of the replaced name),
+`test_check_catalog` 22/22 OK, and the script exercised against a mock of the runtime (both
+dictionary shapes, a plain bool/number/enum mix, and a fake binary for the probe).

@@ -1,0 +1,38 @@
+{
+ "id": "org.jinsb.snowboard",
+ "name": "SnowBoard",
+ "version": "1.0",
+ "author": "jinsb catalog",
+ "description": "Icon themes in the SnowBoard format. The themes themselves are in jinsb/Themes (On My iPhone > jinsb > Themes).",
+ "section": "Themes",
+ "filter_targets": [
+  "*"
+ ],
+ "marker": "SnowBoardCore",
+ "code_shipped": false,
+ "prefs": [
+  {
+   "key": "enabled",
+   "title": "Enabled",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "apps",
+   "title": "Apps this tweak covers (bundle ids, separated by commas)",
+   "kind": "text",
+   "default": ""
+  },
+  {
+   "key": "perapp",
+   "title": "Per-app: pick the app in the Apps tab and tap Inject; the tweak is injected there only",
+   "kind": "note"
+  },
+  {
+   "key": "status",
+   "title": "Shows Unavailable until this tweak's own code is injected; nothing is hooked while it is Unavailable",
+   "kind": "note"
+  }
+ ],
+ "script": "// SnowBoard - catalog entry with a fail-safe guard.\n//\n// Nothing is downloaded and nothing restarts SpringBoard: this entry only runs code that is already\n// in the app. While the tweak is off no hook is installed at all. When it is on, the entry first checks that\n// SnowBoard's own code is present for the app it is running in; if it is not, the entry reports \"Unavailable\"\n// and stays a no-op instead of crashing or retrying in a loop.\n\nconst LABEL = \"SnowBoard\";\nconst MARKER = \"SnowBoardCore\";   // empty = every app\nconst TARGET_APPS = [];\n\nfunction bundleID() {\n  try { return String(cls(\"NSBundle\").mainBundle().bundleIdentifier()); } catch (e) { return \"\"; }\n}\n\n// The same rule as TweakGuard.availabilityStatus(): no code or no entitlement is \"Unavailable\", never a crash.\nfunction availabilityStatus(dylibPresent, hasEntitlement) {\n  if (!dylibPresent || !hasEntitlement) return \"Unavailable\";\n  return \"\";\n}\n\nfunction status() {\n  const app = bundleID();\n  const inTarget = TARGET_APPS.length === 0 || !app || TARGET_APPS.indexOf(app) >= 0;\n  return availabilityStatus(!!cls(MARKER), inTarget) || \"Ready\";\n}\n\nlet applied = null;\n\nfunction apply() {\n  const state = status();\n  if (state !== \"Ready\") { log(LABEL + \": \" + state + \" - nothing hooked\"); return; }\n  try {\n    applied = { turns: [] };   // SnowBoard's own hooks go here once its code is present\n    log(LABEL + \": Ready\");\n  } catch (e) {\n    log(LABEL + \": \" + e);\n    undo();                      // a failed apply never leaves half a hook behind\n  }\n}\n\nfunction undo() {\n  if (!applied) return;\n  try {\n    for (let i = 0; i < applied.turns.length; i++) applied.turns[i](false);\n  } catch (e) { log(LABEL + \": \" + e); }\n  applied = null;\n}\n\nonSwitch(on => { if (on) apply(); else undo(); });\n// One line at load, so the Log says what this entry decided: Ready, or Unavailable with nothing hooked.\nlog(LABEL + \": \" + status() + (pref(\"enabled\") ? \"\" : \" (switch off)\"));\nif (pref(\"enabled\")) apply();\n"
+}
