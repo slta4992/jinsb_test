@@ -183,6 +183,7 @@ function run(build) {
     if (name === "WAMessageContainerView" || name === "WAMessageContainerHostingView") {
       return state.bubbles === false ? null : { __class: name };
     }
+    if (registry.__blind && registry.__blind.indexOf(name) >= 0) return { __class: name };   // a class that cannot be asked
     const inst = registry[name] || [];
     const meta = registry["+" + name] || [];
     if (registry[name] || registry["+" + name]) {
@@ -283,6 +284,19 @@ function check(name, ok, detail) {
         state.logs.join(" / "));
   check("the switches that lost nothing still report their hooks",
         state.logs.some((l) => l.indexOf("no_read_receipts <- ") >= 0));
+}
+
+// ---------------------------------------------------------------- 1c. a class that cannot be asked
+// The probe is three-valued: when the class does not answer the question at all, a hook is still attempted (hook()
+// answers the same question itself), and a constant is left out (always() cannot report that it missed).
+{
+  const blind = Object.assign({}, BUILD, { __blind: ["WAMessage"] });
+  const { state } = run(blind);
+  check("a class that cannot be asked keeps its hooks",
+        state.hooks.some((h) => h.c === "WAMessage"), JSON.stringify(state.hooks.map((h) => h.c)));
+  check("but a constant on that class is not counted as installed",
+        state.consts.filter((c) => c.c === "WAMessage").length === 0);
+  check("and it is named in the log", state.logs.some((l) => l.indexOf("not in this build") >= 0 && l.indexOf("WAMessage") >= 0));
 }
 
 // ---------------------------------------------------------------- 2. read receipts

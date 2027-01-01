@@ -615,7 +615,9 @@ confirmed, drop everything that was in the plan but never in this build of Whats
 2. **The count is the class's own answer now.** `hasMethod()` asks
    `-instancesRespondToSelector:` (or `+respondsToSelector:` for a `+Class` entry) before every entry, so a
    constant that is not in the build is neither installed nor counted, and it lands in
-   `not in this build: …` like the hooks already did.
+   `not in this build: …` like the hooks already did. The answer is three-valued on purpose: `null` (the class
+   could not be asked) never keeps a **hook** out — `hook()` asks the same question itself — and only keeps a
+   **constant** out, because `always()` has no way to say it missed.
 3. **Two switches added, both from the reference and both verified in this build.** The reference dylib
    (`Watusi.dylib` inside `WhatsApp_25.2.82_…ipa`) hooks `WAOutgoingAckHandler -sendDeliveryReceiptsForMessageStanzas:`
    and `XMPPConnectionMain -sendPlayedReceiptsForMessages:`; both selectors are in the user's own
@@ -631,9 +633,9 @@ confirmed, drop everything that was in the plan but never in this build of Whats
    app's own *Inject when jinsb opens*, the tweak is already in the process. No manual Inject step is asked for
    anywhere in this version, and the catalog rule is kept: `enabled` still starts off.
 
-**Checked here:** `node tools/test_watusi_script.js` -> **115 checks** (was 111). New: the two receipt switches
+**Checked here:** `node tools/test_watusi_script.js` -> **118 checks** (was 111). New: the two receipt switches
 install and pass through on their own key; a constant whose selector is missing is not installed *and* not counted
-(`Ready - 46 of 47`) and is named in the log; no save gate is hooked or replaced and the one-line note is printed
+(`Ready - 46 of 47`) and is named in the log; a class that cannot answer keeps its hooks but not its constants; no save gate is hooked or replaced and the one-line note is printed
 once; the last repaint line carries the class, the clock and the marked count. `check_catalog` PASS ·
 `test_check_catalog` 22/22. Settings: **15 rows** (master + 14 features, three sections, no diagnostics row,
 no save row).

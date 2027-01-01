@@ -818,9 +818,11 @@ const ALWAYS = [
 
 // ---------------- what this build really has ----------------
 // hook() already answers NO for a method that is not there, but always() does not: the runtime hands a block back
-// even when fixed_make() found nothing, so the old count treated a missing constant as installed. The class is
-// asked first (instancesRespondToSelector: / respondsToSelector: for a "+" class method) and that answer is what the
-// count uses. A build that has the method under a parent class still answers YES - it is the same method.
+// even when fixed_make() found nothing, so the old count treated a missing constant as installed. The class is asked
+// first (instancesRespondToSelector:, or respondsToSelector: for a "+" class method) and that answer is what the count
+// uses. Three answers, not two: true / false, and null when the class cannot be asked at all. A null never keeps a
+// hook out - hook() asks the same question itself and answers it - but it does keep a constant out, because always()
+// cannot report that it missed.
 function realClass(cname) {
   try { return cls(cname.replace(/^[+-]/, "")) || null; } catch (e) { return null; }
 }
@@ -831,7 +833,7 @@ function hasMethod(cname, sname) {
   if (!k) return false;
   let yes = null;
   try { yes = meta ? k.respondsToSelector_(sname) : k.instancesRespondToSelector_(sname); } catch (e) { yes = null; }
-  if (yes === null || yes === undefined) return false;
+  if (yes === null || yes === undefined) return null;
   return yes === true || Number(yes) === 1;
 }
 
@@ -863,7 +865,7 @@ function apply() {
 
   for (let i = 0; i < ALWAYS.length; i++) {
     const a = ALWAYS[i];
-    if (!hasMethod(a.c, a.s)) { missing.push(a.c + " " + a.s); continue; }
+    if (hasMethod(a.c, a.s) !== true) { missing.push(a.c + " " + a.s); continue; }
     let set = null;
     try { set = always(a.c, a.s, a.v); } catch (e) { set = null; }
     if (typeof set === "function") {
@@ -877,7 +879,7 @@ function apply() {
 
   for (let i = 0; i < PLAN.length; i++) {
     const p = PLAN[i];
-    if (!hasMethod(p.c, p.s)) { missing.push(p.c + " " + p.s); continue; }
+    if (hasMethod(p.c, p.s) === false) { missing.push(p.c + " " + p.s); continue; }
     let ok = false;
     try { ok = !!hook(p.c, p.s, body(p)); } catch (e) { log(LABEL + ": " + p.c + " " + p.s + ": " + e); }
     if (ok) {
