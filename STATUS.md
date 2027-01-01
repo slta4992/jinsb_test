@@ -545,3 +545,55 @@ run; the revoke line matches `badge - HH:MM:SS revoked <id>: N cell(s) [<real cl
 drawn once (a second layout adds no second bar), sits at x=0 with the screen's width, is hidden when the switch goes
 off, shown again when it comes back, and draws nothing for a contact with no about.
 `check_catalog` PASS · `test_check_catalog` 22/22.
+
+## 2027-01-02 — Watusi 2.9 and jinsb without a tap: the mark a font always has, the save gate on the status viewer, and injection when the app opens
+
+**Asked for, point by point.**
+
+1. **the ❌ badge is accepted** — the mark no longer has to be the bin. 2.9 draws `❌` (U+274C): a plain BMP character
+   with no variation selector and no emoji font behind it. The bin (U+1F5D1 + U+FE0F) needs both, and a build whose
+   font does not carry them draws an empty box — which reads exactly like "no mark", the report that started this.
+   The pill is the same label, same tag, same place beside the bubble; `BADGE_GLYPH` in `tweak.js` is the one place it
+   is written. Nothing else about the badge moved: the message's own state (`isRevoked` / `isDeleted` / `revokedDate`,
+   then the id the revoke hook kept, then the app's placeholder) still decides it, and `-prepareForReuse` still hides
+   the label before the cell can carry it to another message, so a deleted message stays and a live one never inherits
+   the mark.
+2. **injection without a tap** — `jinsb/ViewController.m`: the Inject button is now also a menu (long press): *Inject
+   now* and *Inject when jinsb opens*, on unless it is turned off. When it is on, the app runs the very same `-inject`
+   it runs on a tap, 0.8 s after the screen appears, once per run of the app. `app_auto_start()` is called by that same
+   path, so an app with **Keep loaded** is entered again the moment its process appears — the two steps that used to be
+   taps (SpringBoard, then per app) are both the app's own now. The launch argument `noauto` (and `local` / `ktest`)
+   still leaves it alone for a measured run. The tweak's master switch is **not** touched by any of this: the catalog
+   rule "every entry starts off" still holds, `enabled` is still `false` by default, and nothing flips it.
+3. **ephemeral and save** — the disappearing-message switch now also drops the removal under the other names this app
+   has shipped (`WAChatStorage -deleteExpiredEphemeralMessages:completion:`, `WAEphemeralMessagesController
+   -removeExpiredMessages` / `-deleteExpiredMessages`), and the view-once switch drops `-deleteExpiredViewOnceContent:`
+   and `-clearViewOnceContent` besides the three calls 2.8 had. A name a build does not have is named once in the log
+   and skipped. For saving: the switch now answers the save gates of **both** viewers — `WAMediaBrowserViewController
+   -canMediaBeSaved:` (view-once) and `WAStatusViewerViewController -canSaveStatusMedia` / `-canSaveCurrentStatus` /
+   `-shouldShowSaveButton` (statuses) — so the app's own Save is there in both. The script does **not** draw a button
+   of its own: a `UIControl` needs a target and an action (a method), and a script cannot hand UIKit a method of its
+   own, so a drawn button would be a picture that does nothing — the thing that was ruled out.
+4. **the ✅ "was this ephemeral message watched" mark: not supported in the script layer.** There is no such switch in
+   the reference (Watusi 3 1.3.34's own key list, nor the restore build), and WhatsApp keeps no per-message "I watched
+   this disappearing message" flag that a script can read: the disappearing timer is a date the app compares with the
+   clock, and the message is deleted rather than marked. Saying it here instead of shipping a switch with no hook
+   behind it is the point of the rule.
+
+**Checked here:** `node tools/test_watusi_script.js` → **111 checks** (was 102). New: the label's text is `❌`; the pill
+sits at 172,21 left of an outgoing bubble and 146,21 right of an incoming one; every extra removal path (the batch
+under the other name, both `WAEphemeralMessagesController` entry points, the one-argument view-once deletion, the
+message's own `clearViewOnceContent`) is dropped while the switch is on and passed through when it is off; the status
+save gates are answered YES and go back to the build's own answer with the switch off. `check_catalog` PASS ·
+`test_check_catalog` 22/22.
+
+**Live and verified (fetched, not assumed):** `https://slta4992.github.io/jinsb_test/repo.json` → 200, name `sultan`,
+one package `Watusi 2.9`; served package sha256 `64170a2e129d504f3347202ad9df8b62f219a7034a889233b0fe57283d854573`
+equals the declared hash; the script inside it says `const VERSION = "2.9"`, carries `BADGE_GLYPH = "❌"`,
+`canSaveStatusMedia`, `shouldShowSaveButton`, `deleteExpiredEphemeralMessages:completion:`, and the settings are the
+same 14 rows (master + 13 features, three sections, no diagnostics row). Commit `d40d222`.
+
+**Not run on a device from here** — there is no iPhone in this workspace. The on-device evidence stays the log lines:
+`Watusi 2.9: badge - HH:MM:SS cells here: …`, `Watusi 2.9: badge - HH:MM:SS revoked <id>: N cell(s) […], M marked`,
+and, for the host, `[INJ] jinsb opened: entering SpringBoard by itself (no tap)` followed by the usual
+`[APPS] … is running (pid N): entering it again without opening it`.
