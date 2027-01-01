@@ -196,6 +196,31 @@ static const char *prefs_path(void) {
   };
   int i;
   if (PREFS_OK) return PREFS_FOUND;
+#ifdef SULTAN_STANDALONE
+  {
+    /* Injected into the app bundle (no jailbreak): the app's own Documents
+       folder is the one place a sideloaded build can read without any
+       entitlement, and it shows up in the Files app as WhatsApp's folder. */
+    const char *h = getenv("HOME");
+    if (h) {
+      char doci[384];
+      snprintf(doci, sizeof(doci), "%s/Documents/sultan.plist", h);
+      {
+        void *f = fopen(doci, "rb");
+        if (f) {
+          unsigned long n;
+          fclose(f);
+          n = strlen(doci);
+          if (n >= sizeof(PREFS_FOUND)) n = sizeof(PREFS_FOUND) - 1;
+          memcpy(PREFS_FOUND, doci, n);
+          PREFS_FOUND[n] = 0;
+          PREFS_OK = 1;
+          return PREFS_FOUND;
+        }
+      }
+    }
+  }
+#endif
   for (i = 0; cands[i]; i++) {
     void *f = fopen(cands[i], "rb");
     if (f) {
@@ -261,7 +286,14 @@ static void load_prefs(void) {
 static void prefs_defaults(void) {
   int i;
   for (i = 0; i < F_COUNT; i++) FLAG[i] = 1;
+#ifdef SULTAN_STANDALONE
+  /* No bundle-injected build has a Settings pane, so the master switch cannot
+     be flipped from the outside: it starts on, and the sultan.plist file is
+     the way to turn it off. */
+  FLAG[F_ENABLED] = 1;
+#else
   FLAG[F_ENABLED] = 0;
+#endif
 }
 
 /* ============================================================================
