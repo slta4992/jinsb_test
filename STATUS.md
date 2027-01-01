@@ -381,3 +381,26 @@ is a one-line change in `sultan/index.html` the day the name resolves.
 7 prefs (`enabled` + the six features), no `diagnostics`, no bundle-id field, `VERSION = "2.5"`.
 
 **Checks.** `check_catalog` PASS, `test_check_catalog` 22/22, `test_watusi_script` 29/29.
+
+## 2027-01-02 — the source is on GitHub Pages (`slta4992/jinsb_test`)
+
+**Asked:** the repository is on GitHub Pages (`slta4992/jinsb_test`) — update the source links in
+`repo.json`, `packages/` and `index.html` from `zaka1.live` to `https://slta4992.github.io/jinsb_test/`,
+keeping Watusi 2.5 and the removed diagnostics row.
+
+**What the files actually contained.** Only one absolute URL existed in the whole build, and it is
+in the page: `sultan/index.html` line 30, the "add this source" `<code>` block. `repo.json` and
+`packages/org.jinsb.watusi-2.5.json` carry no absolute URL at all by design — `file` is relative
+(`packages/org.jinsb.watusi-2.5.json`) and the tweak script is inlined in the package. So relative
+paths resolve under `/jinsb_test/` with nothing else to rewrite. The page link is now
+`https://slta4992.github.io/jinsb_test/`; `build_sultan/` regenerated.
+
+**Unchanged on purpose:** `Watusi 2.5`, 7 prefs (`enabled` + the six features), no `diagnostics`,
+no bundle-id field, same `script` (12491 bytes), same `repo.json` shape (name `sultan`, one entry).
+
+**Verified on the build (not assumed):** `check_catalog` PASS, `test_check_catalog` 22/22,
+`test_watusi_script` 29/29, `grep -r zaka1.live build_sultan/` -> 0 hits, page link printed above.
+
+**Delivery:** `output/jinsb_test-ghpages.zip` — the four files/dirs to drop at the repository root
+(`index.html`, `repo.json`, `packages/`, `icon.png`). Source URL after upload:
+`https://slta4992.github.io/jinsb_test/` (index = `repo.json`).
