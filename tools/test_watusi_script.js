@@ -52,7 +52,7 @@ const BUILD = {
 function run(build) {
   const prefs = {
     enabled: true, no_read_receipts: true, no_status_view: true, no_presence: true,
-    no_typing: true, anti_revoke: true, no_voice_played: true, diagnostics: true
+    no_typing: true, anti_revoke: true, no_voice_played: true
   };
   const state = { hooks: [], logs: [], switchFn: null, prefsFn: null, missing: [] };
   const registry = build || BUILD;

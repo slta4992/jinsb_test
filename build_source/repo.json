@@ -183,9 +183,9 @@
   {
    "id": "org.jinsb.watusi",
    "name": "Watusi",
-   "version": "2.3",
-   "author": "jinsb catalog",
-   "description": "Watusi for WhatsApp, hooked into the app's own sending code: read receipts (including the shouldSendReadReceipt gates and the markChatSessions flag), status-view receipts, last seen / online, «typing…» and «recording», incoming revokes (a deleted message stays in the chat, and a deleted status stays too) and voice-note played receipts. Every switch is a plain pass-through when it is off, and the log names the class and selector each one hooked in this build.",
+   "version": "2.4",
+   "author": "sultan",
+   "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, and voice-note played receipts. Each feature is its own switch and is a plain pass-through when it is off.",
    "section": "Apps",
    "app": "net.whatsapp.WhatsApp",
    "filter_targets": [
@@ -196,8 +196,8 @@
    ],
    "ref_id": "com.fouadraheb.watusi3",
    "ref_version": "1.3.34",
-   "file": "packages/org.jinsb.watusi-2.3.json",
-   "sha256": "eff18a422539b0b578361e5f66a03ab4b50cac36df055b03701ba46ae6b5bccc"
+   "file": "packages/org.jinsb.watusi-2.4.json",
+   "sha256": "cdfe8f83634ce94b98a11fbec1f324106914e3c08f2ee7830b759f0a1a9c1551"
   },
   {
    "id": "com.34306.xlite",

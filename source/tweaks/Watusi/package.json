@@ -1,10 +1,10 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "2.3",
-  "author": "jinsb catalog",
+  "version": "2.4",
+  "author": "sultan",
   "section": "Apps",
-  "description": "Watusi for WhatsApp, hooked into the app's own sending code: read receipts (including the shouldSendReadReceipt gates and the markChatSessions flag), status-view receipts, last seen / online, «typing…» and «recording», incoming revokes (a deleted message stays in the chat, and a deleted status stays too) and voice-note played receipts. Every switch is a plain pass-through when it is off, and the log names the class and selector each one hooked in this build.",
+  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, and voice-note played receipts. Each feature is its own switch and is a plain pass-through when it is off.",
   "prefs": [
     {
       "key": "enabled",
@@ -47,28 +47,6 @@
       "title": "الرسالة الصوتية ما تنحسب «منشغّلة» عند المرسل",
       "kind": "switch",
       "default": true
-    },
-    {
-      "key": "diagnostics",
-      "title": "التشخيص: يطبع في اللوق أي الدوال انربطت وأيها مو موجود بهذا البناء",
-      "kind": "switch",
-      "default": true
-    },
-    {
-      "key": "apps",
-      "title": "Apps this tweak covers (bundle ids, separated by commas)",
-      "kind": "text",
-      "default": ""
-    },
-    {
-      "key": "perapp",
-      "title": "Per-app: pick WhatsApp in the Apps tab and tap Inject; the tweak is injected there only",
-      "kind": "note"
-    },
-    {
-      "key": "scope",
-      "title": "هذي النسخة تربط دوال الإرسال داخل واتساب نفسه (قراءة/حالات/ظهور/يكتب/الحذف/الصوت المسموع). بعد ما تشغّلها سكّر واتساب وافتحه مرة، وبتشوف في اللوق سطر «Watusi 2.3: Ready - N of 21 hooks installed» وبعده سطر لكل ميزة يبيّن الكلاس والدالة اللي انربطت. لو دالة مو موجودة ببناء واتساب عندك تطلع بقائمة «not in this build» — ابعث اللوق وأنا أربطها بالاسم الصحيح.",
-      "kind": "note"
     }
   ],
   "app": "net.whatsapp.WhatsApp",

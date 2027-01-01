@@ -308,3 +308,32 @@ the on-device confirmation is the log line `[APPS] watching the apps set to come
 `[APPS] <app> is running (pid N): entering it again without opening it`.
 
 **Built:** CI run `53078548508` (macos-latest, Xcode 26.6) -> `jinsb.ipa`, Mach-O **arm64e**, version 2.2, sha256 `bb0c85589bb2e37b3d8b53fb83e1d0fa6cdfbeccbeaeed869b1819f638587002`; the strings of the binary carry `Keep loaded` and `[APPS] %@ is running (pid %@): entering it again without opening it`.
+
+## 2027-01-01 - "sultan": the source is its own, and its page shows only the switches
+
+**What was asked.** Keep every feature, name the source `sultan`, make it a source of its own, and delete the two
+rows circled on the settings screenshot (the diagnostics switch and the "Apps this tweak covers (bundle ids)" field)
+together with the notes printed under them.
+
+**The settings page is the `prefs` array.** Rows are `source/tweaks/Watusi/package.json` -> `prefs` -> built into
+`jinsb/default_source.json`, `build_source` and `build_sultan`. Now 7 rows: `enabled` + the six features. Removed:
+
+| row | why it was safe to cut |
+|---|---|
+| `diagnostics` (switch) | a dead pref: nothing in `tweak.js` ever read it, so the hook log is unchanged by its removal |
+| `apps` (text) | hand-typed bundle ids; `filter_targets` already names the four ids and the per-app sheet reads those |
+| `perapp`, `scope` (notes) | text only, no behaviour |
+
+Version 2.4 (so an install over 2.3 shows Update), `author` is `sultan`.
+
+**A source of its own - without a second copy of the tweak.** `sultan/source.json` + `sultan/index.html` +
+`sultan/icon.png` are the source's own page; `tools/build_sultan.py` copies `source/tweaks/Watusi` into a temp
+folder and calls `make_source.py -o build_sultan`, so the served page is generated from the canonical tweak and
+cannot drift from the catalog.
+
+**Deployed and checked on the live server** (`https://jinsbwatusi.web.zaka1.live`):
+`repo.json` name `sultan`, 1 package; the served `packages/org.jinsb.watusi-2.4.json` hashes to
+`cdfe8f83634ce94b98a11fbec1f324106914e3c08f2ee7830b759f0a1a9c1551`, which is the value `repo.json` declares;
+its `prefs` are the 7 switches (no `diagnostics`, no `apps`, no note), and its script is 2.4.
+
+**Checks.** `check_catalog` PASS, `test_check_catalog` 22/22, `test_watusi_script` 29/29.

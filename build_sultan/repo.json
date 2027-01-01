@@ -1,0 +1,26 @@
+{
+ "name": "sultan",
+ "description": "Watusi for WhatsApp — six switches, one entry.",
+ "packages": [
+  {
+   "id": "org.jinsb.watusi",
+   "name": "Watusi",
+   "version": "2.4",
+   "author": "sultan",
+   "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, and voice-note played receipts. Each feature is its own switch and is a plain pass-through when it is off.",
+   "section": "Apps",
+   "app": "net.whatsapp.WhatsApp",
+   "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+   ],
+   "ref_id": "com.fouadraheb.watusi3",
+   "ref_version": "1.3.34",
+   "file": "packages/org.jinsb.watusi-2.4.json",
+   "sha256": "cdfe8f83634ce94b98a11fbec1f324106914e3c08f2ee7830b759f0a1a9c1551"
+  }
+ ],
+ "icon": "icon.png"
+}
