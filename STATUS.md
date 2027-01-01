@@ -199,3 +199,42 @@ that read the whole domain at launch; the hook count is now reported from what t
 Checked: `check_catalog` PASS (16 tweaks, 0 external links, 0 leftovers of the replaced name),
 `test_check_catalog` 22/22 OK, and the script exercised against a mock of the runtime (both
 dictionary shapes, a plain bool/number/enum mix, and a fake binary for the probe).
+
+## 2027-01-01 - Watusi 2.2: the settings layer was the wrong layer
+
+**What the 2.1 log actually proved.** The NSUserDefaults hooks were installed and were called (`first call of
+-[NSUserDefaults boolForKey:]` in the device log), and WhatsApp behaved exactly as before. So the keys that
+scan covered are not the ones that decide whether a receipt leaves the device: read receipts, presence and
+"typing" are sent by the app's own code, not read from a preference at send time. Answering preferences could
+never have changed them.
+
+**What 2.2 does instead.** It hooks the sending methods themselves and drops the call. The class and selector
+names are the ones WhatsApp really uses in current builds (checked against a working open-source WhatsApp
+tweak before writing a line, not guessed):
+
+| switch | class | selector |
+|---|---|---|
+| read receipts | `XMPPConnectionMain` (and `XMPPConnection`) | `sendReadReceiptsForMessagesIfNeeded:` (+ the `peripheralDeviceOrigin:` variant) |
+| status views | `XMPPConnectionMain` / `WAStatusViewerViewController` | `sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:` (only when the flag is YES), `markCurrentStatusAsViewed`, `markStatusAsViewingIfNeeded:` |
+| last seen / online | `XMPPConnectionMain`, `XMPPPresenceControllerMain`, `XMPPPresenceController` | `sendPresence`, `sendPresenceWithNickname:`, `sendPresenceWithNickname:deviceAvailable:`, `reallySendPresenceWithNickname:presence:`, `presenceController:presenceDidChangeTo:` |
+| typing | `WAChatManager`, `XMPPPresenceControllerMain` | `changeOutgoingChatState:forJID:` / `:forChatJID:` / the five-argument variant, `reportChatState:forJID:...` (only states 1 and 2 are dropped) |
+| deleted messages | `WADecryptedMessagePayloadMessageProcessorRevoke` | `shouldQuietlyIgnoreDisallowedRevokeMessageStanza:...` answered `YES` |
+| voice note played | `XMPPConnectionMain` | `sendPlayedReceiptsForMessages:` |
+
+**How it stays reversible and honest.** A hook body reads one boolean and either returns without calling the
+original or calls it with the arguments as they came. The switch off puts every boolean back - the hooks stay
+installed and become pass-through, so no relaunch and nothing written to disk. A build that renamed a class or
+a selector is reported in the log (`not in this build: ...`) and the rest still install; nothing is claimed to
+work without that line saying so.
+
+**Checked.** `tools/test_watusi_script.js` (new, node, no deps) runs the script against a mock of the runtime
+that copies both suppression rules from `Script.m`: 19 checks - install count, read receipt dropped, switch off
+restores it, a per-switch change only affects its own feature, typing drops 1 and 2 but passes 0, a status
+receipt is dropped while a view-once receipt still goes out, a revoke is answered `YES`, and a build missing
+`XMPPPresenceControllerMain` still installs the other 14 and names the missing ones.
+`check_catalog` PASS, `test_check_catalog` 22/22.
+
+**Deployed:** `build_source` rebuilt (16 packages) → `https://jinsbwatusi.web.zaka1.live`, `org.jinsb.watusi`
+2.2, sha256 `7bb19b25...d94d`, checked on the live server (repo.json entry, package sha256, and the hook names
+present in the served script). Not run on a device from here: the on-device confirmation is the log line
+`Watusi: Ready - N of 19 hooks installed`.

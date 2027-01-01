@@ -1,24 +1,27 @@
-// Watusi (script layer) - WhatsApp privacy and stealth.
+// Watusi (script layer) - WhatsApp stealth, hooked in the app's own code.
 //
-// Two halves, and they are honest about which is which.
+// The settings layer was the wrong layer: WhatsApp keeps its privacy switches in its own databases, and the
+// keys found in NSUserDefaults were not the ones that decide whether a receipt goes out. So this version hooks
+// the methods that actually send those stanzas and drops the call, which is the same seam a native tweak uses:
 //
-// 1. The settings half answers the switches WhatsApp keeps for itself. Those are read from the app's own
-//    NSUserDefaults, and only a key whose stored value is a plain on/off value is ever answered: an enum or a
-//    text key is counted and named, never written to (writing 0 into a privacy enum can mean "everyone").
+//   read receipts    XMPPConnectionMain -sendReadReceiptsForMessagesIfNeeded:
+//   status views     XMPPConnectionMain -sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:
+//                    WAStatusViewerViewController -markCurrentStatusAsViewed / -markStatusAsViewingIfNeeded:
+//   presence         XMPPConnectionMain -sendPresenceWithNickname: / -presenceController:presenceDidChangeTo:
+//                    XMPPPresenceControllerMain -sendPresence / -reallySendPresenceWithNickname:presence:
+//   typing           WAChatManager -changeOutgoingChatState:forJID: (and the "forChatJID:" variants)
+//   deleted messages WADecryptedMessagePayloadMessageProcessorRevoke -shouldQuietlyIgnore...:  (answered YES)
+//   voice note plays XMPPConnectionMain -sendPlayedReceiptsForMessages:
 //
-// 2. The probe half exists because the rest of Watusi (typing, deleted messages kept instead of removed) lives
-//    in the app's own code, and the names of that code change with every WhatsApp build. Guessing a class name
-//    gives a hook that silently does nothing - which is exactly what this entry did before. So the probe reads
-//    the app's own binary - the one this very process is running - and writes to the log the class and method
-//    names the app really has. Nothing is hooked from that list yet: the log is what the hook is written from,
-//    for this build, instead of a guess that fails quietly.
+// The names are the ones WhatsApp itself uses in current builds (checked against a working open-source tweak),
+// and not every build has every one of them: a class or selector that is not there is reported in the log, and
+// the rest still install. Nothing is guessed into place and nothing is persisted.
 //
 // Rules it keeps, so that it can never leave WhatsApp in a worse state than it found it:
 //   * nothing runs unless the entry is switched on and the app is one of TARGET_APPS;
-//   * a setting key is covered only when its stored value is a plain on/off value;
-//   * every override goes through hook(): when the switch goes off the runtime stops calling this script and
-//     WhatsApp's own answer comes back by itself. Nothing is persisted, so turning the tweak off restores it;
-//   * the probe only reads: it hooks nothing, writes nothing, downloads nothing, and never resprings.
+//   * a hook body reads one boolean and either drops the call or lets the original run untouched;
+//   * the switch off puts every boolean back: the hooks stay installed and become pass-through, so WhatsApp's
+//     own behaviour returns without a relaunch.
 
 const LABEL = "Watusi";
 const MARKER = "";                      // there is no native class to look for: this script is the code
@@ -56,321 +59,170 @@ function flag(key, fallback) {
   return v === true || v === 1 || s === "1" || s === "true" || s === "yes";
 }
 
-// Every feature below is a key family in the app's own settings. A family is only ever answered when the
-// stored value is a plain on/off value (see "a key is covered only when" above).
-const RULES = [
-  {
-    pref: "no_status_view",
-    what: "status views",
-    // "status read receipts": its own switch in the app, and the one that tells a contact the status was seen
-    test: function (k) { return /status/i.test(k) && /(receipt|seen|read|view)/i.test(k); }
-  },
-  {
-    pref: "no_read_receipts",
-    what: "read receipts",
-    test: function (k) { return !/status/i.test(k) && /(receipt|blue.?tick|read.?confirm)/i.test(k); }
-  },
-  {
-    pref: "no_presence",
-    what: "last seen and online",
-    test: function (k) { return /(last.?seen|lastseen|presence|online)/i.test(k); }
-  },
-  {
-    pref: "no_typing",
-    what: "typing",
-    test: function (k) { return /(typing|composing|chat.?state)/i.test(k); }
-  }
+// What every hook body reads. Kept as one object of booleans: a hook runs inside a call of the app, so it must
+// not ask the app for its settings while it is there.
+const live = {
+  no_read_receipts: false,
+  no_status_view: false,
+  no_presence: false,
+  no_typing: false,
+  anti_revoke: false,
+  no_voice_played: false
+};
+
+function loadFlags() {
+  live.no_read_receipts = flag("no_read_receipts", true);
+  live.no_status_view = flag("no_status_view", true);
+  live.no_presence = flag("no_presence", true);
+  live.no_typing = flag("no_typing", true);
+  live.anti_revoke = flag("anti_revoke", true);
+  live.no_voice_played = flag("no_voice_played", true);
+}
+
+function allOff() {
+  for (const k in live) live[k] = false;
+}
+
+// ---------------- the hook bodies ----------------
+// Every hook has the same shape: (self, orig, ...args). One of three things happens:
+//   * the switch is on and this call is the stanzas we keep in: return without calling orig - nothing is sent;
+//   * the switch is off: orig runs with the arguments as they came;
+//   * a method that answers a value (the revoke processor) returns 1, which is its "ignore this" answer.
+function pass(orig, args) { return orig.apply(null, args); }
+
+function dropped(feature) {
+  return function () {
+    const a = Array.prototype.slice.call(arguments);
+    const orig = a[1], rest = a.slice(2);
+    if (live[feature]) return;
+    return pass(orig, rest);
+  };
+}
+
+// "composing" is 1 and "recording audio" is 2 in the chat-state enum; anything else (paused, gone) is left alone.
+function typingState(value) {
+  const n = Number(value);
+  return n === 1 || n === 2;
+}
+
+function droppedTyping(feature) {
+  return function () {
+    const a = Array.prototype.slice.call(arguments);
+    const orig = a[1], rest = a.slice(2);
+    if (live[feature] && typingState(a[2])) return;
+    return pass(orig, rest);
+  };
+}
+
+// -sendViewReceiptsForMessagesIfNeeded:isStatusReceipt: - only the status-view half is dropped; a view-once
+// message keeps its own receipt, so the sender is not left guessing.
+function droppedStatusView() {
+  return function () {
+    const a = Array.prototype.slice.call(arguments);
+    const orig = a[1], rest = a.slice(2);
+    const isStatus = Number(a[3]) === 1;
+    if (live.no_status_view && isStatus) return;
+    return pass(orig, rest);
+  };
+}
+
+// The revoke processor asks "should this deletion be quietly ignored?" - answering 1 keeps the message.
+function keepDeleted() {
+  return function () {
+    const a = Array.prototype.slice.call(arguments);
+    if (live.anti_revoke) return 1;
+    return pass(a[1], a.slice(2));
+  };
+}
+
+// ---------------- the plan ----------------
+// c = class, s = selector, f = the switch that owns it, k = the body. A build without the class or the selector
+// says so in the log (hook() reports it) and the rest still go in.
+const PLAN = [
+  { f: "no_read_receipts", c: "XMPPConnectionMain", s: "sendReadReceiptsForMessagesIfNeeded:", k: "drop" },
+  { f: "no_read_receipts", c: "XMPPConnectionMain", s: "sendReadReceiptsForMessagesIfNeeded:peripheralDeviceOrigin:", k: "drop" },
+  { f: "no_read_receipts", c: "XMPPConnection", s: "sendReadReceiptsForMessagesIfNeeded:", k: "drop" },
+
+  { f: "no_status_view", c: "XMPPConnectionMain", s: "sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:", k: "statusview" },
+  { f: "no_status_view", c: "WAStatusViewerViewController", s: "markCurrentStatusAsViewed", k: "drop" },
+  { f: "no_status_view", c: "WAStatusViewerViewController", s: "markStatusAsViewingIfNeeded:", k: "drop" },
+
+  { f: "no_presence", c: "XMPPConnectionMain", s: "sendPresenceWithNickname:", k: "drop" },
+  { f: "no_presence", c: "XMPPConnectionMain", s: "presenceController:presenceDidChangeTo:", k: "drop" },
+  { f: "no_presence", c: "XMPPPresenceControllerMain", s: "sendPresence", k: "drop" },
+  { f: "no_presence", c: "XMPPPresenceControllerMain", s: "sendPresenceWithNickname:", k: "drop" },
+  { f: "no_presence", c: "XMPPPresenceControllerMain", s: "sendPresenceWithNickname:deviceAvailable:", k: "drop" },
+  { f: "no_presence", c: "XMPPPresenceControllerMain", s: "reallySendPresenceWithNickname:presence:", k: "drop" },
+  { f: "no_presence", c: "XMPPPresenceController", s: "sendPresenceWithNickname:", k: "drop" },
+
+  { f: "no_typing", c: "WAChatManager", s: "changeOutgoingChatState:forJID:", k: "typing" },
+  { f: "no_typing", c: "WAChatManager", s: "changeOutgoingChatState:forChatJID:", k: "typing" },
+  { f: "no_typing", c: "WAChatManager", s: "changeOutgoingChatState:forChatJID:needsChatStateUpdate:isMetaAIMentioned:mentionedAgentJID:", k: "typing" },
+  { f: "no_typing", c: "XMPPPresenceControllerMain", s: "reportChatState:forJID:needsChatStateUpdate:isMetaAIMentioned:mentionedAgentJID:", k: "typing" },
+
+  { f: "anti_revoke", c: "WADecryptedMessagePayloadMessageProcessorRevoke", s: "shouldQuietlyIgnoreDisallowedRevokeMessageStanza:input:messageToRevoke:messageRevocationSignal:revokeTooOld:revokePayment:pollAddOptionRevoke:", k: "revoke" },
+
+  { f: "no_voice_played", c: "XMPPConnectionMain", s: "sendPlayedReceiptsForMessages:", k: "drop" }
 ];
 
-// A value the app itself treats as on/off, in any of the shapes the bridge can hand over. Anything else (a
-// nested object, an array, a date) is left alone.
-function plainSwitch(value) {
-  if (value === true || value === false) return true;
-  if (typeof value === "number") return value === 0 || value === 1;
-  if (value === null || value === undefined || typeof value === "object") return false;
-  const s = String(value).toLowerCase();
-  return s === "1" || s === "0" || s === "true" || s === "false" || s === "yes" || s === "no";
+function bodyFor(kind, feature) {
+  if (kind === "typing") return droppedTyping(feature);
+  if (kind === "statusview") return droppedStatusView();
+  if (kind === "revoke") return keepDeleted();
+  return dropped(feature);
 }
 
-function show(value) {
-  if (value === true || value === false) return String(value);
-  if (typeof value === "number") return String(value);
-  if (value === null || value === undefined) return String(value);
-  if (typeof value === "object") return Array.isArray(value) ? "[array]" : "[object]";
-  const s = String(value);
-  return s.length > 24 ? s.slice(0, 24) + "..." : s;
-}
-
-function stores() {
-  const out = [];
-  try { const s = cls("NSUserDefaults").standardUserDefaults(); if (s) out.push(s); } catch (e) {}
-  try {
-    const g = cls("NSUserDefaults").alloc().initWithSuiteName_("group.net.whatsapp.WhatsApp.shared");
-    if (g) out.push(g);
-  } catch (e) {}
-  return out;
-}
-
-// The bridge hands an NSArray over as a JavaScript array; a value it kept as the object itself answers to
-// count() / objectAtIndex_(). Both shapes are read here, so neither can make a scan come back empty.
-function listOf(value) {
-  const out = [];
-  if (!value) return out;
-  if (Array.isArray(value)) { for (let i = 0; i < value.length; i++) out.push(String(value[i])); return out; }
-  try { const n = Number(value.count()); for (let i = 0; i < n; i++) out.push(String(value.objectAtIndex_(i))); } catch (e) {}
-  return out;
-}
-
-// A dictionary comes over as a plain JavaScript object (the runtime converts it), so allKeys() is not there to
-// call: this is what used to throw "allKeys is not a function" and leave the entry covering nothing.
-function settingsOf(store) {
-  const out = [];
-  let dict = null;
-  try { dict = store.dictionaryRepresentation(); } catch (e) { log(LABEL + ": could not read the settings: " + e); return out; }
-  if (!dict) return out;
-  let plain = false;
-  try { plain = typeof dict.allKeys !== "function"; } catch (e) { plain = false; }
-  let keys = [];
-  try { keys = plain ? Object.keys(dict) : listOf(dict.allKeys()); } catch (e) { log(LABEL + ": could not list the settings: " + e); return out; }
-  for (let i = 0; i < keys.length; i++) {
-    const key = String(keys[i]);
-    if (key === "__proto__" || key === "constructor") continue;
-    let value;
-    try { value = plain ? dict[key] : store.objectForKey_(key); } catch (e) { continue; }
-    out.push({ key: key, value: value });
-  }
-  return out;
-}
-
-// key -> false, for every key a switched-on feature covers.
-const covered = Object.create(null);
-const found = [];        // what the log reports, so the next step is decided from the device
-let report = [];
-
-function scan() {
-  const list = stores();
-  const rules = RULES.filter(function (r) { return flag(r.pref, true); });
-  const seen = [];
-  const perRule = {};
-  const candidates = [];        // privacy-looking keys and what this build stores in them
-  let skipped = 0;
-
-  found.length = 0;
-  for (let s = 0; s < list.length; s++) {
-    const entries = settingsOf(list[s]);
-    for (let i = 0; i < entries.length; i++) {
-      const key = entries[i].key;
-      if (seen.indexOf(key) >= 0) continue;
-      seen.push(key);
-      const value = entries[i].value;
-      const privacyish = /(receipt|read|seen|presence|online|typing|composing|last|status|privacy)/i.test(key);
-      if (privacyish && candidates.length < 40) candidates.push(key + " = " + show(value));
-      for (let r = 0; r < rules.length; r++) {
-        if (!rules[r].test(key)) continue;
-        if (plainSwitch(value) !== true) { skipped++; found.push(key + " = " + show(value) + " (kept: not a plain switch)"); break; }
-        covered[key] = false;
-        perRule[rules[r].what] = (perRule[rules[r].what] || 0) + 1;
-        found.push(key + " -> " + rules[r].what);
-        break;
-      }
-    }
-  }
-
-  report = [];
-  for (let k in perRule) report.push(k + ": " + perRule[k]);
-  return { keys: Object.keys(covered).length, skipped: skipped, seen: seen.length, perRule: report, candidates: candidates };
-}
-
-function off_() { return cls("NSNumber").numberWithBool_(false); }
-
-let applied = null;
-let installedHooks = 0;                  // how many of the hooks the app really took
-let hooked = false;                      // the hooks are installed once; a settings change only re-scans
+// ---------------- install ----------------
+let installed = 0;                      // hooks the app really took
+let hooked = false;                     // installed once; a settings change only flips the booleans
+const missing = [];                     // what this build does not have, reported once
 
 function apply() {
-  if (applied) return;
   const state = status();
   if (state !== "Ready") { log(LABEL + ": " + state + " - nothing hooked"); return; }
-  try {
-    for (const k in covered) delete covered[k];
-    const summary = scan();
-    if (!summary.keys) {
-      log(LABEL + ": no plain on/off setting for this build to cover (" + summary.seen + " keys read) - nothing hooked");
-      if (flag("diagnostics", true)) {
-        log(LABEL + ": privacy-looking keys: " + (summary.candidates.length ? summary.candidates.join(" | ") : "none"));
-      }
-      applied = { hooks: 0 };
-      return;
-    }
-    if (hooked) {
-      applied = { hooks: installedHooks };
-      log(LABEL + ": re-scanned - " + summary.keys + " setting(s) covered (" + summary.perRule.join(", ") + ")");
-      return;
-    }
-
-    // Reading a covered key answers "off". The app asks its own settings in these shapes; all of them are
-    // answered, so a build that reads one rather than another still gets the same answer.
-    let installed = 0;
-    const on = function (done) { if (done) installed++; return done; };
-    on(hook("NSUserDefaults", "boolForKey:", function (self, orig, key) {
-      if (String(key) in covered) return 0;
-      return orig();
-    }));
-    on(hook("NSUserDefaults", "integerForKey:", function (self, orig, key) {
-      if (String(key) in covered) return 0;
-      return orig();
-    }));
-    on(hook("NSUserDefaults", "objectForKey:", function (self, orig, key) {
-      if (String(key) in covered) return off_();
-      return orig();
-    }));
-    on(hook("NSUserDefaults", "doubleForKey:", function (self, orig, key) {
-      if (String(key) in covered) return 0;
-      return orig();
-    }));
-    on(hook("NSUserDefaults", "stringForKey:", function (self, orig, key) {
-      if (String(key) in covered) return "0";
-      return orig();
-    }));
-    // Some builds read the whole domain once at launch instead of one key at a time: that shape is answered
-    // too, and only the covered keys in it are touched.
-    on(hook("NSUserDefaults", "dictionaryRepresentation", function (self, orig) {
-      const d = orig();
-      if (!d || typeof d !== "object") return undefined;
-      let touched = false;
-      for (const k in covered) { if (Object.prototype.hasOwnProperty.call(d, k)) { d[k] = false; touched = true; } }
-      return touched ? d : undefined;
-    }));
-    // And if something in the app turns one of them back on while the entry is on, the write is answered with
-    // the value the user asked for instead of the one being written.
-    on(hook("NSUserDefaults", "setBool:forKey:", function (self, orig, value, key) {
-      if (String(key) in covered) { orig(0); return; }
-      orig(value);
-    }));
-    on(hook("NSUserDefaults", "setObject:forKey:", function (self, orig, value, key) {
-      if (String(key) in covered) { orig(off_()); return; }
-      orig(value);
-    }));
-
-    applied = { hooks: installedHooks };
-    hooked = true;
-    log(LABEL + ": Ready - " + summary.keys + " setting(s) covered (" + summary.perRule.join(", ") + "), " +
-        summary.skipped + " left alone, " + installed + " hooks on");
-    if (flag("diagnostics", true)) {
-      log(LABEL + ": keys read: " + summary.seen + " - covered: " + Object.keys(covered).join(", "));
-      log(LABEL + ": listed: " + found.slice(0, 40).join(" | "));
-    }
-  } catch (e) {
-    log(LABEL + ": " + e);
-    undo();
+  loadFlags();
+  if (hooked) {
+    log(LABEL + ": settings applied - " + summary());
+    return;
   }
+  let took = 0;
+  missing.length = 0;
+  for (let i = 0; i < PLAN.length; i++) {
+    const p = PLAN[i];
+    let ok = false;
+    try { ok = !!hook(p.c, p.s, bodyFor(p.k, p.f)); } catch (e) { log(LABEL + ": " + p.c + " " + p.s + ": " + e); }
+    if (ok) took++; else missing.push(p.c + " " + p.s);
+  }
+  installed = took;
+  hooked = true;
+  log(LABEL + ": Ready - " + took + " of " + PLAN.length + " hooks installed; " + summary());
+  if (flag("diagnostics", true) && missing.length) {
+    log(LABEL + ": not in this build: " + missing.join(" | "));
+  }
+}
+
+function summary() {
+  const on = [];
+  for (const k in live) if (live[k]) on.push(k);
+  return on.length ? "on: " + on.join(", ") : "every switch off - WhatsApp's own behaviour";
 }
 
 function undo() {
-  if (!applied) return;
-  applied = null;                         // the runtime stops calling this script's hooks while it is off
-  log(LABEL + ": off - WhatsApp's own answers are back");
-}
-
-// ---------------- probe: the names this WhatsApp build really has ----------------
-// Typing, and keeping a message the other side deleted, are not settings: they are the app's own code. Hooking
-// them needs the class and method names of this build. They are read out of the app's binary and written to the
-// log; nothing below hooks anything.
-
-const SEL_WORD = /(receipt|readreceipt|seen|presence|online|chatstate|typing|composing|markasread|revoke|delete|deletion|status)/i;
-const CLS_NAME = /^(WA|XMPP|Jabber)[A-Za-z0-9_]{2,60}$/;
-const SEL_NAME = /^[A-Za-z_][A-Za-z0-9_]{2,80}:?([A-Za-z0-9_:]*)?$/;
-
-function probe(limitMB) {
-  let handle = null, size = 0, path = "";
-  try {
-    path = String(cls("NSBundle").mainBundle().executablePath());
-    handle = cls("NSFileHandle").fileHandleForReadingAtPath_(path);
-    if (!handle) { log(LABEL + " probe: the app's binary could not be opened - send this line as it is"); return; }
-    handle.seekToEndOfFile();
-    size = Number(handle.offsetInFile());
-  } catch (e) { log(LABEL + " probe: " + e); return; }
-  log(LABEL + " probe: reading this app's own binary (" + Math.round(size / 1048576) + " MB) - reading only");
-
-  const CHUNK = 512 * 1024;
-  const cap = Math.min(size, (limitMB || 320) * 1048576);
-  const classes = Object.create(null), selectors = Object.create(null);
-  let offset = 0, turns = 0;
-
-  function turn() {
-    if (offset >= cap) { decide(); return; }
-    let text = "";
-    try {
-      handle.seekToOffset_(offset);
-      const data = handle.readDataOfLength_(CHUNK);
-      const s = cls("NSString").alloc().initWithData_encoding_(data, 5);        // one byte, one character
-      text = s ? String(s) : "";
-    } catch (e) { log(LABEL + " probe: stopped at " + offset + " bytes: " + e); decide(); return; }
-    const parts = text.split(/[^\x20-\x7e]+/);
-    for (let i = 0; i < parts.length; i++) {
-      const t = parts[i];
-      if (t.length < 3 || t.length > 96) continue;
-      if (CLS_NAME.test(t)) { classes[t] = 1; continue; }
-      if (SEL_WORD.test(t) && SEL_NAME.test(t)) selectors[t] = 1;
-    }
-    offset += CHUNK; turns++;
-    if (turns % 40 === 0) log(LABEL + " probe: " + Math.round(offset / 1048576) + " of " + Math.round(cap / 1048576) + " MB");
-    after(0.01, turn);
-  }
-
-  function decide() {
-    const clsList = Object.keys(classes).sort().slice(0, 240);
-    const selList = Object.keys(selectors).sort().slice(0, 60);
-    log(LABEL + " probe: class names read: " + Object.keys(classes).length + ", method names read: " + Object.keys(selectors).length);
-    if (!clsList.length) { log(LABEL + " probe: nothing found - the binary was not readable in this process"); return; }
-    log(LABEL + " probe: classes " + clsList.slice(0, 60).join(", "));
-    log(LABEL + " probe: methods " + selList.slice(0, 40).join(", "));
-
-    // Which of these classes really answers which of these methods. This is what the hook will be written
-    // against, so it is checked on the device and not assumed.
-    const hits = [];
-    let ci = 0;
-    function next() {
-      const until = Date.now() + 50;
-      while (Date.now() < until) {
-        if (ci >= clsList.length) { finish(); return; }
-        let c = null;
-        try { c = cls(clsList[ci]); } catch (e) { c = null; }
-        if (c) {
-          for (let k = 0; k < selList.length; k++) {
-            let yes = false;
-            try { yes = !!c.instancesRespondToSelector_(selList[k]); } catch (e) { yes = false; }
-            if (yes && hits.length < 80) hits.push(clsList[ci] + " -" + selList[k]);
-          }
-        }
-        ci++;
-      }
-      after(0.01, next);
-    }
-    function finish() {
-      log(LABEL + " probe: classes answering: " + (hits.length ? hits.join(" | ") : "none"));
-      log(LABEL + " probe: done");
-    }
-    next();
-  }
-
-  turn();
+  if (!hooked) return;
+  allOff();
+  log(LABEL + ": off - WhatsApp's own behaviour is back (hooks pass through)");
 }
 
 // ---------------- run ----------------
 // The Apps tab / the Tweaks tab: one switch owns all of it.
 onSwitch(function (on) { if (on) apply(); else undo(); });
 
-// A setting changed under the tweak: cover what the new answer asks for.
+// A setting changed under the tweak: flip the booleans the hooks read. No reinstall, nothing to unload.
 onPrefs(function () {
-  if (!applied) return;
-  applied = null;
-  apply();
+  if (!hooked) return;
+  loadFlags();
+  log(LABEL + ": settings changed - " + summary());
 });
 
 log(LABEL + ": " + status() + (flag("enabled", false) ? "" : " (switch off)"));
-if (flag("enabled", false)) {
-  apply();
-  // The probe is the diagnostics half: it runs once, a few seconds in, and only reads.
-  if (flag("discover", true)) after(6, function () { if (status() === "Ready") probe(320); });
-}
+if (flag("enabled", false)) apply();

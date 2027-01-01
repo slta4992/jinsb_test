@@ -183,9 +183,9 @@
   {
    "id": "org.jinsb.watusi",
    "name": "Watusi",
-   "version": "2.1",
+   "version": "2.2",
    "author": "jinsb catalog",
-   "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, and the entry reads this WhatsApp build's own binary to log the class and method names the rest of the features need. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
+   "description": "Watusi for WhatsApp: the app's own sending methods are hooked, so read receipts, status-view receipts, last seen / online and «typing…» are never sent, a message the other side deleted stays in the chat, and a voice note is not marked as played. Every switch is a plain pass-through when it is off.",
    "section": "Apps",
    "app": "net.whatsapp.WhatsApp",
    "filter_targets": [
@@ -196,8 +196,8 @@
    ],
    "ref_id": "com.fouadraheb.watusi3",
    "ref_version": "1.3.34",
-   "file": "packages/org.jinsb.watusi-2.1.json",
-   "sha256": "a9097ce17c9397df99b0807deaf46f606392a9d5b95f44fb4ea7926202c7fd59"
+   "file": "packages/org.jinsb.watusi-2.2.json",
+   "sha256": "7bb19b255c316589efd28c03d785d2405652df139ac572361ace410cbfb8d94d"
   },
   {
    "id": "com.34306.xlite",

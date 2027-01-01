@@ -1,10 +1,10 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "2.1",
+  "version": "2.2",
   "author": "jinsb catalog",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: read receipts, last seen / online and status views are answered from the app's own settings, and the entry reads this WhatsApp build's own binary to log the class and method names the rest of the features need. No code is downloaded, nothing is written to disk, and turning the switch off gives WhatsApp's own answers back.",
+  "description": "Watusi for WhatsApp: the app's own sending methods are hooked, so read receipts, status-view receipts, last seen / online and \u00abtyping\u2026\u00bb are never sent, a message the other side deleted stays in the chat, and a voice note is not marked as played. Every switch is a plain pass-through when it is off.",
   "prefs": [
     {
       "key": "enabled",
@@ -14,37 +14,43 @@
     },
     {
       "key": "no_read_receipts",
-      "title": "لا ترسل علامة القراءة (البلو تِك) — تقرا بدون ما يعرف الطرف الثاني",
-      "kind": "switch",
-      "default": true
-    },
-    {
-      "key": "no_presence",
-      "title": "لا ترسل «متصل» ولا «آخر ظهور»",
+      "title": "لا يوصل للطرف الثاني إنك قريت (ما تنرسل علامة القراءة)",
       "kind": "switch",
       "default": true
     },
     {
       "key": "no_status_view",
-      "title": "افتح الحالات بدون ما يوصل صاحبها إشعار مشاهدة",
+      "title": "تفتح الحالات بدون ما يوصل صاحبها إنك شفتها",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "no_presence",
+      "title": "لا يطلع «متصل» ولا «آخر ظهور»",
       "kind": "switch",
       "default": true
     },
     {
       "key": "no_typing",
-      "title": "لا ترسل «يكتب…» (يشتغل إذا البناء يخزّنها كإعداد)",
+      "title": "لا يطلع «يكتب…» ولا «يسجل مقطع صوتي»",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "anti_revoke",
+      "title": "الرسالة المحذوفة تبقى عندك (ما تنحذف لو الطرف الثاني حذفها)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "no_voice_played",
+      "title": "الرسالة الصوتية ما تنحسب «منشغّلة» عند المرسل",
       "kind": "switch",
       "default": true
     },
     {
       "key": "diagnostics",
-      "title": "التشخيص: اطبع في اللوق أسماء الإعدادات اللي لقاها",
-      "kind": "switch",
-      "default": true
-    },
-    {
-      "key": "discover",
-      "title": "مسبار البناء: يقرأ ملف واتساب مرة وحدة ويطبع في اللوق أسماء الكلاسات والدوال الحقيقية (قراءة فقط، بلا أي ربط)",
+      "title": "التشخيص: يطبع في اللوق أي الدوال انربطت وأيها مو موجود بهذا البناء",
       "kind": "switch",
       "default": true
     },
@@ -61,7 +67,7 @@
     },
     {
       "key": "scope",
-      "title": "إخفاء القراءة/الظهور/الحالات ومنع الكتابة يشتغلون على إعدادات الخصوصية اللي يقراها واتساب نفسه. أما منع حذف الرسائل وإخفاء «يكتب» فيحتاجون ربط كود واتساب الداخلي — المسبار يطلّع أسماءه من جهازك أول، وبعدها ينكتب الربط الحقيقي.",
+      "title": "هذي النسخة تربط دوال واتساب نفسه (الإرسال والاستلام)، مو إعداداته. لو بناء واتساب عندك غيّر اسم دالة، تطلع في اللوق بقائمة «not in this build» وباقي الربط يشتغل عادي. الإعدادات تنقرأ عند الدخول، فبعد ما تشغّل التويك سكّر واتساب وافتحه مرة.",
       "kind": "note"
     }
   ],
