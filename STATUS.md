@@ -464,3 +464,40 @@ it is not added twice, and switching it off hides it. `check_catalog` PASS, `tes
 `Watusi 2.6: Ready - N of 43 hooks installed` plus one line per switch and `not in this build: ...` for what is absent.
 The macOS port is used as the name source, not as a test bench: a name it has and iOS 27.2.1 renamed shows up as
 missing in that line and nothing else breaks.
+
+## 2027-01-02 — Watusi 2.7: the 🗑️ badge draws itself (the delete stayed, the icon did not)
+
+**Reported:** with «إظهار علامة 🗑️» on, the revoked message is kept (anti-revoke works) but no 🗑️ appears next to it in the chat.
+
+**Why it could not appear.** The label was only ever created inside `-[WAMessageBubbleTableViewCell layoutSubviews]`. A
+dropped revoke means WhatsApp never lays that cell out again: the message stays because nothing updated, and nothing
+updated means no layout, so no label. The reference tweak does not wait for the app either — it walks the windows and
+marks the cells itself (`WTRefreshVisibleRevokedCellsOnMainQueue`).
+
+**What 2.7 does, and nothing else:**
+
+| change | where |
+|---|---|
+| the id comes from `stanzaID`, `messageID`, `uuid`, or from inside `uniqueKey` / `key` | `idOf` |
+| after a revoke the cells on screen are repainted by the script: one `after(0.15)` plus three sweeps on a 0.6 s timer (`SWEEP_AFTER`), so a cell built *after* the revoke is caught | `requestRepaint` / `repaintSoon` / `badgeSweep` |
+| the cells are found with `views("WAMessageBubbleTableViewCell")` and painted one by one | `repaintCells` |
+| a cell's message is read through every way a build may expose it: `cellData.messages`, `focusedMessage`, `message`, `primaryMessage`, `containerView.cellData.messages`; an accessor that keeps answering empty is dropped after three tries (this runs per layout, the app log must stay clean) | `messagesOf` / `ask` |
+| the label sits beside the bubble — `convertRect:fromView:` of `WAMessageContainerView` / `…HostingView`, left of an outgoing bubble, right of an incoming one, vertically centred — with the cell corner as fallback, and is brought to the front | `badgeRect` / `bubbleIn` |
+| one log line at install names the badge classes this build has; one line per revoke says how many cells were found and how many were marked (four lines total, then quiet) | `badgeProbe` / `say` |
+
+**Nothing else changed:** same 13 switches, same `Keep loaded` (no Inject change), same hook table, reversing is
+unchanged (switch off hides the label), and no additional injection of any kind.
+
+**Checked here:** `node tools/test_watusi_script.js` → **85 checks** (install count, every switch, plus: the label
+appears right after the revoke with no layout at all; nothing is touched from inside the app's revoke call; the label
+goes left of an outgoing bubble at 168,20 and right of an incoming one at 146,20; a cell exposing its message only
+through cell data / focused message / message / container data is marked; an id that only the message key carries is
+matched; a cell built after the revoke is caught by the sweep and the sweep then goes quiet; a missing accessor is
+asked at most three times; switching the badge off hides it and on shows it again). `check_catalog` PASS,
+`test_check_catalog` 22/22.
+
+**Live and verified (fetched, not assumed):** `https://slta4992.github.io/jinsb_test/repo.json` → 200, name `sultan`,
+one package `Watusi 2.7`; served package sha256 `f8a994120cd0b440…` equals the declared hash; the served script says
+`const VERSION = "2.7"` and carries `requestRepaint`, `repaintCells`, `badgeProbe`, `views("WAMessageBubbleTableViewCell")`.
+**Not run on a device from here** — the on-device evidence is the two new log lines
+`Watusi 2.7: badge - classes here: …` and `Watusi 2.7: badge - revoked <id>: N cell(s) on screen, M marked`.
