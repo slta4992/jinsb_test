@@ -417,3 +417,50 @@ served package sha256 `a16e18bd…7ca66d2` equals the declared hash in `repo.jso
 (`enabled` + the six features), no `diagnostics`, no bundle-id field; `index.html` and `icon.png` -> 200.
 
 Source URL to add in the app: `https://slta4992.github.io/jinsb_test/`
+
+## 2027-01-02 — Watusi 2.6: the settings list the user drew, and every switch has a real hook
+
+**Asked:** make the source follow the Watusi settings list he sent — same order, same three sections, all of them on by
+default, diagnostics gone — and, as a condition, take the hooks from a real Watusi source and report per option whether
+it is actually hooked, needs wiring, or is unsupported. WhatsApp stays on `Keep loaded` only; no Inject change.
+
+**Where every name comes from (read, not guessed):** `timurabi3/watusi-macos` (2026, the working macOS port):
+`src/WTPrivacyHooks.m`, `src/WTAntiRevokeHooks.m`, `src/WTMediaHooks.m`, plus `FEATURE_PARITY.md`. Each class and
+selector below is copied from an install there, with its type encoding.
+
+| row | switch | what it does | class + selector | state |
+|---|---|---|---|---|
+| 1 | `enabled` | master | — | stays off by default (catalog rule: a tweak is off until the user turns it on) |
+| 2 | `no_read_receipts` | no blue ticks | `XMPPConnectionMain`/`XMPPConnection` `-sendReadReceiptsForMessagesIfNeeded:` + `:peripheralDeviceOrigin:`, `+XMPPConnectionMain` `+shouldSendReadReceiptForMessage:userContext:` / `+shouldSendNonSelfReadReceiptForMessage:userContext:`, `WAChatManager` `-sendReadReceiptsForMessagesBeforeAndIncludingMessage:inChatSession:isMarkedByUser:` / `-markChatSessions:read:sendReadReceipts:error:` | hooked (2.5, unchanged) |
+| 3 | `no_status_view` | statuses open unseen | `WAStatusXMPPService` `-sendReadReceiptsForStatuses:` / `-resendPendingReadReceiptsWithMinDate:limit:`, `WAStatusViewerViewController` `-markCurrentStatusAsViewed`, `XMPPConnectionMain` `-sendViewReceiptsForMessagesIfNeeded:isStatusReceipt:` | hooked (2.5, unchanged) |
+| 4 | `no_presence` | no online / last seen | `XMPPPresenceControllerMain` `-reallySendPresenceWithNickname:presence:` | hooked (2.5, unchanged) |
+| 5 | `no_typing` | no «typing…» / recording | `XMPPPresenceControllerMain` `-reportChatState:...`, `WAChatManager` `-changeOutgoingChatState:forJID:` / `:forChatJID:` | hooked (2.5, unchanged) |
+| 6 | `anti_revoke` | deleted messages stay | `WAChatStorage` `-revokeIncomingMessage:triggeredByMessageWithID:onDate:outOfOrder:revokedByAdminUserJID:deferAction:`, `WAStatusRevokeManager` `-revokeIncomingStatus:senderJID:`, `WADecryptedMessagePayloadMessageProcessorRevoke` | hooked (2.5, unchanged) |
+| 7 | `trash_mark` | 🗑️ next to a deleted message | `WAMessageBubbleTableViewCell` `-layoutSubviews`, fed by the message id the revoke hook above sees (`stanzaID`/`messageID`/`uniqueKey`/`uuid`), label added once and tagged | new; the hook installs, the label is device-side to confirm |
+| 8 | `keep_ephemeral` | disappearing messages stay | `WAChatStorage` `-deleteExpiredEphemeralMessages:forcedUIRefresh:completion:`, `-deleteExpiredEphemeralMessageInBackgroundWithMessageID:`, `-clearChatPreviewAndDeleteExpiredEphemeralMessageInBackgroundWithMessageID:`, `WAEphemeralMessagesController` `-scheduleRemoveExpiredMessagesTask` | new |
+| 9 | `hd_always` | HD button always on | constants: `WAMediaEditorConfiguration` `-isHDQualitySelectionAvailable` = YES, `WAABProperties` `-media_default_hd_upload_quality_enabled` = YES, `-ignore_default_hd_upload_quality_on_low_storage` = NO, `-chat_media_quality_m2_jarvis_enabled` = NO; numbers: `WAMultiSendMediaItemQuality` `-imageMaximumEdge` = 16384, `WAABProperties` `-image_max_edge` = 16384, `-image_max_kbytes` = 102400 | new |
+| 10 | `view_once_reopen` | view-once opens again | constants on `WAMessage`: `-shouldExpireViewOnceContent` NO, `-isViewOnceExpired` NO, `-isPastViewOnceWindow` NO, `-isViewOnceOpened` NO, `-canOpenViewOnceMessages` YES; drops: `-markViewOnceMessageExpiredIfPossible`, `-setViewOnceMessageExpirationDate:postUpdateNotification:`, `WAChatStorage` `-deleteExpiredViewOnceContent:completion:` | new |
+| 11 | `view_once_save` | save from the viewer | constant `WAMediaBrowserViewController` `-canMediaBeSaved:` = YES | new; the permission is hooked, the button WhatsApp shows with it is device-side to confirm |
+| 12 | `hide_status_ads` | status ads | `WAStatusViewerViewController` `-initWithStatus:...:originIndex:disableAds:shownFromStatusDetailScreen:userContext:` (and the `prebuiltSections:` variant) — the `disableAds` argument is rewritten to YES, the call still runs | new |
+| 13 | `block_calls` | incoming calls blocked | `WACallManager` `-reportIncomingCallFromCallerJID:participantJIDs:lidToPhoneMapping:usernameMapping:totalGroupParticipantCount:callID:groupJID:isVideo:isGroupCall:isCallLinkCall:isCAPICall:isParticipantCoexUser:forceToReport:isVoiceChat:` | new |
+
+**Two rows of his list are not here, on purpose:** «الحالة في المحادثة (نبذة فوق الدردشة)» and «عدد رسائل أعضاء
+المجموعة». Both are views the tweak has to draw inside WhatsApp's own chat / group screens; the script layer can hook a
+method but has no verified class to attach that view to (the macOS port has neither feature, so there is a name to
+copy). A switch that only flips a boolean would be exactly the "مفتاح شكلي" he ruled out, so they are reported as
+unsupported instead of shipped dead. Same for `no_voice_played`: it is not in his list, so its row is gone (the plan
+entries went with it).
+
+**Reversibility.** Hooks read one boolean: on = the call is dropped / the argument is rewritten, off = `orig` runs with
+the arguments as they came. The new `always` entries are constants: switched off they put the method the build shipped
+back (`fixed_apply` restores `f->orig`), so nothing is guessed about what the build would have answered. The 🗑️ label
+is hidden (not removed) when its switch goes off.
+
+**Checked here.** `node tools/test_watusi_script.js` → **69 checks**: install count (33 hooks + 10 constants), every
+switch named in the log, each feature drops / rewrites / answers only its own call, the second status-ads variant
+rewrites its own slot (index 8, not 7), the badge appears for the id the revoke hook saw and not for another message,
+it is not added twice, and switching it off hides it. `check_catalog` PASS, `test_check_catalog` 22/22.
+**Not run on a device from here** — the on-device evidence is the log line
+`Watusi 2.6: Ready - N of 43 hooks installed` plus one line per switch and `not in this build: ...` for what is absent.
+The macOS port is used as the name source, not as a test bench: a name it has and iOS 27.2.1 renamed shows up as
+missing in that line and nothing else breaks.

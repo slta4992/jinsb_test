@@ -1,52 +1,101 @@
 {
   "id": "org.jinsb.watusi",
   "name": "Watusi",
-  "version": "2.5",
+  "version": "2.6",
   "author": "sultan",
   "section": "Apps",
-  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay, and voice-note played receipts. Each feature is its own switch and is a plain pass-through when it is off.",
+  "description": "Watusi for WhatsApp: read receipts, status views, last seen / online, «typing…» and recording, deleted messages that stay with a 🗑️ badge, disappearing messages that stay, always-HD media, view-once that opens again and can be saved, status ads hidden and incoming calls blocked. Each feature is its own switch and is a plain pass-through when it is off.",
   "prefs": [
     {
       "key": "enabled",
       "title": "Enabled",
       "kind": "switch",
-      "default": false
+      "default": false,
+      "group": "الخصوصية والمحادثات"
     },
     {
       "key": "no_read_receipts",
       "title": "لا يوصل للطرف الثاني إنك قريت (ما تنرسل علامة القراءة)",
       "kind": "switch",
-      "default": true
+      "default": true,
+      "group": "الخصوصية والمحادثات"
     },
     {
       "key": "no_status_view",
       "title": "تفتح الحالات بدون ما يوصل صاحبها إنك شفتها",
       "kind": "switch",
-      "default": true
+      "default": true,
+      "group": "الخصوصية والمحادثات"
     },
     {
       "key": "no_presence",
       "title": "لا يطلع «متصل» ولا «آخر ظهور»",
       "kind": "switch",
-      "default": true
+      "default": true,
+      "group": "الخصوصية والمحادثات"
     },
     {
       "key": "no_typing",
-      "title": "لا يطلع «يكتب…» ولا «يسجل مقطع صوتي»",
+      "title": "لا يطلع «يكتب...» ولا «يسجل مقطع صوتي»",
       "kind": "switch",
-      "default": true
+      "default": true,
+      "group": "الخصوصية والمحادثات"
     },
     {
       "key": "anti_revoke",
       "title": "الرسالة المحذوفة تبقى عندك (ما تنحذف لو الطرف الثاني حذفها)",
       "kind": "switch",
-      "default": true
+      "default": true,
+      "group": "الخصوصية والمحادثات"
     },
     {
-      "key": "no_voice_played",
-      "title": "الرسالة الصوتية ما تنحسب «منشغّلة» عند المرسل",
+      "key": "trash_mark",
+      "title": "إظهار علامة 🗑️ بجانب الرسالة المحذوفة (تظهر أيقونة 🗑️ عند حذف الطرف الآخر للرسالة)",
       "kind": "switch",
-      "default": true
+      "default": true,
+      "group": "الخصوصية والمحادثات"
+    },
+    {
+      "key": "keep_ephemeral",
+      "title": "الاحتفاظ بالرسائل المؤقتة (الرسائل ذات المؤقت تبقى على هذا الـ iPhone)",
+      "kind": "switch",
+      "default": true,
+      "group": "الخصوصية والمحادثات"
+    },
+    {
+      "key": "hd_always",
+      "title": "الإرسال بجودة HD دائمًا (يكون زر HD مفعّلًا تلقائيًا عند إرسال الوسائط)",
+      "kind": "switch",
+      "default": true,
+      "group": "الوسائط والعرض لمرة واحدة"
+    },
+    {
+      "key": "view_once_reopen",
+      "title": "تعليم كمفتوحة بنفسي (افتح وسائط العرض لمرة واحدة مرارًا وتكرارًا)",
+      "kind": "switch",
+      "default": true,
+      "group": "الوسائط والعرض لمرة واحدة"
+    },
+    {
+      "key": "view_once_save",
+      "title": "زر الحفظ في العارض (يضيف زر حفظ أسفل عارض وسائط العرض لمرة واحدة)",
+      "kind": "switch",
+      "default": true,
+      "group": "الوسائط والعرض لمرة واحدة"
+    },
+    {
+      "key": "hide_status_ads",
+      "title": "إخفاء إعلانات الحالة (أخفِ الإعلانات الممولة من موجز الحالات)",
+      "kind": "switch",
+      "default": true,
+      "group": "إخفاء ومكالمات وأخرى"
+    },
+    {
+      "key": "block_calls",
+      "title": "حظر المكالمات الواردة (لن تظهر المكالمات المحظورة داخل WhatsApp)",
+      "kind": "switch",
+      "default": true,
+      "group": "إخفاء ومكالمات وأخرى"
     }
   ],
   "app": "net.whatsapp.WhatsApp",
