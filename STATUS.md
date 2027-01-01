@@ -337,3 +337,24 @@ cannot drift from the catalog.
 its `prefs` are the 7 switches (no `diagnostics`, no `apps`, no note), and its script is 2.4.
 
 **Checks.** `check_catalog` PASS, `test_check_catalog` 22/22, `test_watusi_script` 29/29.
+
+## 2027-01-01 — the source link name: sultan (blocked by the host, not by the code)
+
+What was asked: the repo link only — `jinsbwatusi` in `https://jinsbwatusi.web.zaka1.live`
+should read `sultan`; nothing else changes.
+
+What is ready: `site-sultan/` = exactly the live tree of `build_sultan/` (same repo.json, same
+`packages/org.jinsb.watusi-2.4.json`, same icon, byte-identical) with one line changed — the
+`<code>` link in `index.html` now says `https://sultan.web.zaka1.live`.
+
+What blocked it: the hosting side refuses new project names right now —
+`DEPLOY_UNAVAILABLE: 新项目上传与分配暂缓` on both `mkdir -p /var/www/sultan` and
+`deploy-site.sh sultan`. The channel itself is alive: `deploy-site.sh jinsbwatusi` printed
+`DEPLOY_OK https://jinsbwatusi.web.zaka1.live` in the same session. So the old link stays up
+and untouched; the new one needs the name to open again.
+
+`web.zaka1.live` itself is the host domain and is not renameable from here — only the label
+in front of it is ours (`sultan.web.zaka1.live`).
+
+To finish later: `mkdir /var/www/sultan`, `scp -O site-sultan.tar.gz`, `deploy-site.sh sultan
+--owner $DEEPBOT_TASK_UID`, then re-point the `<code>` line in `index.html` if the final name differs.
