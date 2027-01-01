@@ -404,3 +404,16 @@ no bundle-id field, same `script` (12491 bytes), same `repo.json` shape (name `s
 **Delivery:** `output/jinsb_test-ghpages.zip` — the four files/dirs to drop at the repository root
 (`index.html`, `repo.json`, `packages/`, `icon.png`). Source URL after upload:
 `https://slta4992.github.io/jinsb_test/` (index = `repo.json`).
+
+## Uploaded to the repository itself (2026-01-01 16:35)
+
+The source no longer waits on a manual upload: `repo.json`, `index.html`, `icon.png` and
+`packages/org.jinsb.watusi-2.5.json` now live at the root of `slta4992/jinsb_test` (plus `.nojekyll`),
+committed and pushed to `main`.
+
+**Verified against the live Pages build (fetched, not assumed):**
+`https://slta4992.github.io/jinsb_test/repo.json` -> 200, name `sultan`, 1 entry, `Watusi 2.5`;
+served package sha256 `a16e18bd…7ca66d2` equals the declared hash in `repo.json`; 7 prefs only
+(`enabled` + the six features), no `diagnostics`, no bundle-id field; `index.html` and `icon.png` -> 200.
+
+Source URL to add in the app: `https://slta4992.github.io/jinsb_test/`
