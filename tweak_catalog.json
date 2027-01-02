@@ -62,6 +62,19 @@
    ]
   },
   {
+   "id": "watusi",
+   "title": "Watusi",
+   "enabled": false,
+   "supports_per_app_sheet": true,
+   "ref_name": "FouadRaheb/Watusi-for-WhatsApp",
+   "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+   ]
+  },
+  {
    "id": "powerselector",
    "title": "PowerSelector",
    "enabled": false,

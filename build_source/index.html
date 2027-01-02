@@ -2,56 +2,37 @@
 <html lang="ar" dir="rtl">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>jinsb — مصدر تويكات</title>
+<title>Watusi (jinsb) — مصدر تويك</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:grid; place-items:center; background:#0b0f14; color:#e8eef5;
          font:16px/1.7 -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }
   main { width:min(680px, 92vw); padding:28px; border:1px solid #1e2937; border-radius:18px; background:#0f1520; }
   h1 { margin:0 0 6px; font-size:22px; }
-  h2 { margin:18px 0 4px; font-size:15px; color:#7ee2b8; font-weight:600; }
   p { margin:8px 0; color:#a9b7c6; }
   code { display:block; margin:14px 0; padding:12px 14px; border-radius:12px; background:#0b1119; color:#7ee2b8;
          border:1px solid #1e2937; direction:ltr; text-align:left; overflow-wrap:anywhere; }
   ol { margin:10px 18px 0; padding:0; color:#cfe0f0; }
   li { margin:6px 0; }
   .tag { display:inline-block; margin-inline-end:8px; padding:2px 10px; border-radius:999px; background:#12202c; color:#7ee2b8; font-size:13px; }
-  .list { margin:6px 0 0; padding:0; list-style:none; color:#cfe0f0; }
-  .list li { padding:7px 0; border-top:1px solid #1e2937; }
-  .list li:first-child { border-top:0; }
-  .list small { color:#7d8ea1; }
+  .new { color:#ffd479; }
   .note { margin-top:16px; padding-top:14px; border-top:1px solid #1e2937; font-size:14px; }
 </style>
 <main>
-  <h1>jinsb <span class="tag">catalog</span></h1>
-  <p>مصدر تويكات لتطبيق jinsb — ١٥ باكدج، ما فيهم أي تويك للواتساب.</p>
-
-  <h2>المحتوى</h2>
-  <ul class="list">
-    <li>BarMoji <small>· Keyboard · 1.0</small></li>
-    <li>BioProtect <small>· Privacy · 1.0</small></li>
-    <li>Choicy <small>· System · 1.0</small></li>
-    <li>ClearDock <small>· Dock · 1.0</small></li>
-    <li>Crane <small>· Apps · 1.0</small></li>
-    <li>DLEasy <small>· Apps · 1.0</small></li>
-    <li>Facebook Plus Lite <small>· Apps · 1.1</small></li>
-    <li>LabelFade <small>· Home Screen · 1.0</small></li>
-    <li>NoPageDots <small>· Home Screen · 1.0</small></li>
-    <li>PowerSelector <small>· System · 1.0</small></li>
-    <li>Shuffle <small>· Settings · 1.0</small></li>
-    <li>SnowBoard <small>· Themes · 1.0</small></li>
-    <li>TikTok Lite <small>· Apps · 1.0</small></li>
-    <li>X Lite <small>· Apps · 1.0</small></li>
-    <li>YouTube Lite <small>· Apps · 1.0</small></li>
-  </ul>
-
+  <h1>Watusi (jinsb) <span class="tag">2.2</span></h1>
+  <p>مصدر تويكات لتطبيق jinsb — فيه باكدج واحد: Watusi للواتساب.</p>
+  <p class="new">الجديد في 2.2 (تطبيق jinsb نفسه): مفتاح «Keep loaded» — jinsb يدخل واتساب لحاله كل ما يشتغل، بدون ما تضغط Inject كل مرة، وبدون ما يفتح شي على الشاشة. وصار عنده ٦ محرّكات بدل ٣، وواتساب المحقون يبقى محفوظ بالخلفية.</p>
   <p>رابط المصدر (تحطه في التطبيق):</p>
-  <code>https://slta4992.github.io/jinsb_test/</code>
+  <code>https://jinsbwatusi.web.zaka1.live</code>
   <ol>
-    <li>ثبّت jinsb وشغّله.</li>
-    <li>تبويب Sources ← زر + ← الصق الرابط ← Add.</li>
-    <li>افتح jinsb ← اختر التويك ← Install.</li>
+    <li>ثبّت نسخة jinsb 2.2 فوق القديمة (الإعدادات والمصادر تبقى مثل ما هي).</li>
+    <li>jinsb ← تبويب Sources ← زر + ← الصق الرابط ← Add.</li>
+    <li>افتح المصدر ← Watusi ← Install (أو Update إذا كان منصّب).</li>
+    <li>تبويب Log ← Inject — مرة وحدة بعد كل فتح للتطبيق.</li>
+    <li>تبويب Apps ← واتساب ← مفتاح <strong>Keep loaded</strong> ← شغّله، وبعدها Inject مرة واحدة.</li>
   </ol>
-  <p class="note">ملف الفهرس للتطبيق: <code style="display:inline;padding:2px 6px">repo.json</code></p>
+  <p>من بعدها: كل ما تفتح واتساب أو iOS يصحّيه بالخلفية، jinsb يدخله لحاله خلال ثانية أو ثانيتين ويشغّل التويك.</p>
+  <p class="note">الحقيقة بصراحة: واتساب مسكّر تماماً = ما في عملية تشتغل، فما في تويك يشتغل داخلها. اللي صار الحين إنه ما يفوّت الفرصة: أول ما تشتغل العملية ينحقن لحاله. وخلّي jinsb مفتوح بالخلفية — منه يجي الحقن. وإذا خلصت المحرّكات الستة (بعد ٦ تشغيلات لواتساب في نفس الجلسة) يكتب لك في اللوق: اقفل jinsb وافتحه من جديد.</p>
+  <p>ملف الفهرس للتطبيق: <code>repo.json</code></p>
 </main>
 </html>

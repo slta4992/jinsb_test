@@ -1,5 +1,32 @@
 # STATUS
 
+## 2027-01-02 — Watusi 3.6: the whole set is back, and every switch ships on
+
+`org.jinsb.watusi` is back in the repository at the owner's request, as 3.6-all-on-wa26.49.75. It is
+the full engine (not the 10-item cut), the two delete switches are one, and every feature ships ON.
+
+What "on" means, exactly:
+
+- The settings page carries **19 rows**: the master `enabled` switch plus **18 features**, and all 18
+  features default to `true` in `package.json` and in the script's own `flag(...)` fallbacks.
+- `dynamic_hooks` (the automatic discovery pass) is ON by default for the first time. It is still
+  behind the 3.4 return-type gate: a name that answers an object, or whose type the build will not
+  report, is refused and counted in the install log, never hooked. The `crumb -` line stays, so the
+  last hook entered names itself if the app ever dies again.
+- `screenshot_privacy` is shipped as four asked-first rows (WhatsApp's own names:
+  `WAScreenshotProtection` / `WAScreenRecordingMonitor` / `-userDidTakeScreenshot:`): the app's own
+  screenshot handler is not run (`k=drop`) and the recording monitors answer "not recording"
+  (`k=no`). A build without those names gets them listed as `not in this build`, not silently.
+- `keep_deleted` replaces `anti_revoke` + `trash_mark`: the message stays and its own text is drawn
+  red (#FF3B30) on labels the cell already has. No view is added, no glyph, no badge, no bridge call.
+- The master `enabled` row is the one switch that still starts off: `tools/check_catalog.py` requires
+  every catalog entry to ship disabled (that rule has its own self tests). One tap turns it on; the
+  18 features behind it are already on.
+
+Verified before the push: `node tools/test_watusi_script.js` 194/194 green (the suite was extended
+for the merged delete switch, the all-on defaults, the always-on pass and screenshot privacy),
+`tools/check_catalog.py` PASS, `tools/test_check_catalog.py` 22/22.
+
 ## 2027-01-02 — the WhatsApp tweak is out of this repository
 
 At the owner's request, the tweak entry `org.jinsb.watusi` and everything that was written for it

@@ -1,0 +1,5 @@
+{
+  "name": "sultan",
+  "description": "Watusi 3.4-safe-wa26.49.75 for WhatsApp - the deleted message is marked by its own text in red (#FF3B30), no badge and no glyph, and the message itself is kept. The crash on 26.49.75 is fixed at the cause: the pass that hooks names outside the checked list is off by default, and when it is on, a name is only hooked when its return type is void or a plain value. No manual Inject; Stay without jinsb / Keep loaded.",
+  "icon": "icon.png"
+}

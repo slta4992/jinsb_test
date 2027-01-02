@@ -1,0 +1,26 @@
+{
+ "name": "sultan",
+ "description": "Watusi 3.4-safe-wa26.49.75 for WhatsApp - the deleted message is marked by its own text in red (#FF3B30), no badge and no glyph, and the message itself is kept. The crash on 26.49.75 is fixed at the cause: the pass that hooks names outside the checked list is off by default, and when it is on, a name is only hooked when its return type is void or a plain value. No manual Inject; Stay without jinsb / Keep loaded.",
+ "packages": [
+  {
+   "id": "org.jinsb.watusi",
+   "name": "Watusi",
+   "version": "3.6-all-on-wa26.49.75",
+   "author": "sultan",
+   "description": "Watusi 3.6-all-on-wa26.49.75 for WhatsApp 26.49.75: the whole set, every switch on out of the box - including the automatic discovery pass (behind the return-type gate, so a name that answers an object is refused, never hooked) and screenshot / screen-recording privacy. The two delete switches are one: keep_deleted keeps the message and draws its own text red (#FF3B30) through the labels the cell already has - no view is added and the JS bridge is not touched. Every switch reports at install which class and selector really went in.",
+   "section": "Apps",
+   "app": "net.whatsapp.WhatsApp",
+   "filter_targets": [
+    "net.whatsapp.WhatsApp",
+    "net.whatsapp.WhatsAppSMB",
+    "com.fouadraheb.watusi",
+    "com.fouadraheb.watusiSMB"
+   ],
+   "ref_id": "com.fouadraheb.watusi3",
+   "ref_version": "1.3.34",
+   "file": "packages/org.jinsb.watusi-3.6-all-on-wa26.49.75.json",
+   "sha256": "f14985942737bcca909d456ef80a9d8edfe1ce6f53061f1cc9d75143ed3c3c3e"
+  }
+ ],
+ "icon": "icon.png"
+}
